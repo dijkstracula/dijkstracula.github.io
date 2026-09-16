@@ -174,7 +174,7 @@ pressed twice!
 
 ```lean4
 namespace LTL
-  prefix:max "◇ " => eventually  -- Prop: ∃ t, p (drop t trace)
+  prefix:60 "◇ " => eventually   -- Prop: ∃ t, p (drop t trace)
 end LTL
 
 namespace FRP

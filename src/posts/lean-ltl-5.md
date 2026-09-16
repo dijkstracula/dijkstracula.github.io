@@ -974,7 +974,7 @@ Our only change needs to be in `onSome`, when we transition from `Idle` to
 With one final definition using `accumulate`, our job here is done:
 
 ```lean4
-def crosswalk (ev : ◇ Unit) : { sig // □ (LTL.atom bounded) sig } := 
+def crosswalk (ev : ◇ Unit) : { sig // (□ (LTL.atom bounded)) sig } :=
   FRP.accumulate
     ⟨CrossingState.CrossingState.Idle, by trivial⟩
     CrossingState.onNone

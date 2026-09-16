@@ -504,6 +504,9 @@ time `t`?".
 Thinking of `Time → α`s as generators opens up a new model called _functional
 reactive programming_.  
 
+::: margin-note
+Maybe down the road we'll actually implement this spreadsheet program!
+:::
 Take a spreadsheet, for instance, which is a classic reactive program: Every
 cell holds a value, and values can change (by the user or transitively from a
 changed dependency) over time.  If cell `C` is defined as `A + B`, `C` will
@@ -512,5 +515,4 @@ say, `D` and `E`. In aggregate, a spreadsheet doesn't form a single monolithic
 trace, but rather a constellation of interconnected computations. 
 
 Next time, we'll see what temporal properties look like for systems like that,
-before starting to implement an FRP library for incremental computation in
-Lean.
+before starting to implement a library for incremental computation in Lean.

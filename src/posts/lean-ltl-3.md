@@ -8,6 +8,12 @@ series: lean-ltl
 series_title: "Linear temporal logic"
 ---
 
+::: note
+Updates and errata:
+
+- 15 Sept: added `LTL.models`, and changed the precedence levels of LTL operators.
+:::
+
 In the previous posts, we saw how dependent types let us enforce that every
 step our reactive program took was valid, and how our monadic API gives us a
 nice way to sequence those steps (even if we lose static guarantees in the
@@ -27,7 +33,7 @@ programs" in Lean and specifying them with LTL.
 # LTL is linear temporal logic
 
 There's lots of different kind of logics out there: you know propositional
-logic as "the language of boolean formulas".  First order logic has existental
+logic as "the language of boolean formulas".  First order logic has existential
 and universal quantifiers ("there exists" and "for all") over arbitrary
 predicates.  Type systems are a logical system, as we've seen.  And, of course,
 we can have _metalogics_ that state logical facts about logical systems.
@@ -57,7 +63,7 @@ protocol.  (Maybe we'll build up to one of those examples down the road!)
 ## The syntax of an LTL formula
 
 OK, we have the notion of time, and the notion of traces, but we don't have the
-nouns and verbs defined to state a temporal propsition.
+nouns and verbs defined to state a temporal proposition.
 
 ::: margin-note
 A _deep embedding_, by contrast, would involve implementing a syntax tree
@@ -77,8 +83,8 @@ just to organize things a bit better than what we've been doing so far.
 
 ```lean4
 namespace LTL
-  -- TODO: for each temporal modality, write a funciton that
-  -- function that returns an appropriate Prop.
+  -- TODO: for each temporal modality, write a combinator that produces
+  -- an appropriate formula.
 end LTL
 ```
 
@@ -126,8 +132,21 @@ Rocq library:
 +  notation:max "⌜" p "⌝" => LTL.atom p -- typed \cu and \cur
 ```
 
-To make use of `LTL.atom`, we use it as part of a `theorem`, just like any
-other proposition in Lean.  
+One final change: `atom`'s type is `StateProp σ → Trace σ → Prop`.  It's going
+to often be the case that we'll want to produce a `Prop` from a `Trace`, so let's
+give that function type a name and rewrite `atom` in terms of it.
+
+```diff-lean4
++  abbrev TraceProp σ := Trace σ → Prop
+
+-  def atom (p : StateProp σ) (t : Trace σ) : Prop := p (now t)
++  def atom (p : StateProp σ) : TraceProp σ := fun t => p (now t)
+```
+
+This gives us an interesting reading of `atom`!  It generalises, in some sense,
+a temporarily-local predicate into a temporal one. Okay, To make use of
+`LTL.atom`, we use it as part of a `theorem`, just like any other proposition
+in Lean.  
 
 ::: margin-note
 `rfl` is enough to discharge the proof of this theorem, but we can make a
@@ -135,10 +154,13 @@ more general statement: _for every_ trace where `t 0` is `init`, the hopper
 starts out empty.  Can you state this formally and prove it?
 :::
 ```lean4
+-- Our example from last time: drop two coins, choose, take
+def orangeTrace := getFragment init getOrange
+
 def hopperEmpty (s : VMState) : Prop := s.coins = 0
 def isCurrentlyEmpty := ⌜hopperEmpty⌝
 
-theorem startsEmpty : isCurrentlyEmpty (getFragment init getOrange) := by rfl
+theorem startsEmpty : isCurrentlyEmpty orangeTrace := by rfl
 ```
 
 ### `eventually` and `always` make claims over entire traces
@@ -179,16 +201,20 @@ But, `p` clearly can't consume just an individual state `σ` as it did in
 over _entire traces_; this is the key to being able to write specifications
 that straddle multiple points in time.
 
+::: margin-note
+Notice that I sneakily dropped the `t: Trace σ` argument to `always` and
+`eventually`, just like we did with `atom`, so these can return a `TraceProp σ`
+too! Defining these operators as `TraceProp σ → TraceProp σ` _combinators_
+makes it clear that we can define the `TraceProp` independently of any
+particular `Trace`.
+:::
 ```lean4
 namespace LTL
     ...
-    abbrev TraceProp σ := (Trace σ → Prop)
-    ...
-
-    def always (p : TraceProp σ) (t : Trace σ) : Prop := 
-      ∀ i, p (drop i t)
-    def eventually (p : TraceProp σ) (t : Trace σ) : Prop := 
-      ∃ i, p (drop i t)
+    def always (p : TraceProp σ) : TraceProp σ := 
+      fun t => ∀ i, p (drop i t)
+    def eventually (p : TraceProp σ) : TraceProp σ := 
+      fun t => ∃ i, p (drop i t)
 end LTL
 ```
 
@@ -201,15 +227,15 @@ and the very-opaque `⋄`, and `always` to `G` (for _G_lobal) and `□`.  I will
 suffer `F` and `G` since I kind of have a mnemonic for them, but "the diamond
 operator" and "the square operator" will forever be utterly impossible for me
 to keep straight.  Maybe writing this blog post will help, so let's create
-new Lean syntax to accommodate them.  The `prefix:max` directive indicates that
-they're prefix operators, bound as tightly as possible.
+new Lean syntax to accommodate them. Precedence `60` keeps them tighter than
+our binary LTL operators while allowing function application inside them.
 
 ```lean4
 namespace LTL
     ...
 
-    prefix:max "□ " => always
-    prefix:max "◇ " => eventually
+    prefix:60 "□ " => always
+    prefix:60 "◇ " => eventually
 end LTL
 ```
 
@@ -221,10 +247,11 @@ some indeterminate point in the future, upon which `p2` will start to hold.
 ```lean4
 namespace LTL
     ...
-    def until_then (p1 : TraceProp σ) (p2 : TraceProp σ) (t : Trace σ) : Prop :=
-      ∃ n, 
-        (∀ i, i < n → p1 (drop i t)) ∧ 
-        p2 (drop n t)
+    def until_then (p1 p2 : TraceProp σ) : TraceProp σ := 
+      fun t => 
+        ∃ n, 
+          (∀ i, i < n → p1 (drop i t)) ∧ 
+          p2 (drop n t)
 
     infixr:25 " U " => LTL.until_then
 end LTL
@@ -243,10 +270,33 @@ sometimes `○`) operator: after `U`, it's not that goofy looking:
 ```lean4
 namespace LTL
     ...
-    def next (p : TraceProp σ) (t : Trace σ) : Prop := p (drop 1 t)
+    def next (p : TraceProp σ) : TraceProp σ := fun t => p (drop 1 t)
 
-    prefix:max "○ " => LTL.next
+    prefix:60 "○ " => LTL.next
 end LTL
+```
+
+## Evaluating an LTL formula
+
+In the previous section we defined some ways to construct new `TraceProp`s out
+of a `StateProp` or existing `TraceProp`s.  That's all fine and well, but what
+can we actually _do_ with a formula?
+
+Since `TraceProp σ : Trace σ → Prop` and `Trace : Nat → σ`, if we supply a
+`TraceProp` a `Trace`, and that `Trace` a time, we'll get a `Prop` for a
+particular trace at a particular time.  In the model checking scene, we say
+that the trace may _model_ or _satisfy_ the property, and we typically indicate
+this with the double-entails `⊨` operator.  Let's include this too.
+
+{% lean "LtlFrp/Trace.lean", "models" %}
+
+::: margin-note
+Pause and ponder how this example produces the same value as `hopperEmpty
+(orangeTrace 0)`. 
+:::
+```lean4
+-- Read this as "orangeTrace models 'right now, the hopper is empty'"
+example : orangeTrace ⊨ ⌜hopperEmpty⌝ := by rfl
 ```
 
 ## The semantics are LTL are the semantics of Prop
@@ -632,22 +682,22 @@ def mustPayFirst : Trace VMState → Prop :=
 Applying this proposition to our sample trace isn't as scary as it might look:
 
 ```lean4
-theorem allPaidUp : mustPayFirst (getFragment init getOrange) := by --TODO
+theorem allPaidUp : mustPayFirst orangeTrace := by --TODO
 
 1 goal
-⊢ mustPayFirst (getFragment init getOrange)
+⊢ mustPayFirst orangeTrace
 ```
 
 First, let's unfold a bunch of our definitions (using `simp` so we can one-line it):
 
 ```lean4
-theorem allPaidUp : mustPayFirst (getFragment init getOrange) := by
+theorem allPaidUp : mustPayFirst orangeTrace := by
   simp [mustPayFirst, LTL.U, LTL.atom]
 
 1 goal
 ⊢ ∃ n,
-  (∀ (i : ℕ), i < n → (now (drop i (getFragment init getOrange))).dispensed = none) ∧
-    2 ≤ (now (drop n (getFragment init getOrange))).coins
+  (∀ (i : ℕ), i < n → (now (drop i orangeTrace)).dispensed = none) ∧
+    2 ≤ (now (drop n orangeTrace)).coins
 ```
 
 The goal is asking us to provide us with the point in the trace that satisfies
@@ -655,7 +705,7 @@ the `until`.  Because we know this particular trace, we know it's at index 2,
 and that's enough to satisfy Lean.
 
 ```lean4
-theorem allPaidUp : mustPayFirst (getFragment init getOrange) := by
+theorem allPaidUp : mustPayFirst orangeTrace := by
   simp [mustPayFirst, LTL.U, LTL.atom]
   exists 2
 
@@ -691,11 +741,15 @@ Here's where we ended up today:
   -- A property of a trace (can involve temporal structure)
   abbrev TraceProp (σ : Type) := Trace σ → Prop
 
+  -- formula construction
   atom       : StateProp σ → TraceProp σ      -- lifts state to trace
   always     : TraceProp σ → TraceProp σ      -- trace in, trace out
   eventually : TraceProp σ → TraceProp σ
   next       : TraceProp σ → TraceProp σ
   until_then : TraceProp σ → TraceProp σ → TraceProp σ
+
+  -- formula satisfaction
+  models     : Trace σ → TraceProp σ → Prop
 ```
 
 We could do what we did in the first two sections, writing reactive programs

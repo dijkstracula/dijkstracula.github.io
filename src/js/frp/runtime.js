@@ -13,9 +13,9 @@
     const nodes = {};
     const order = [];
 
-    function add(name, deps, compute, kind, meta) {
+    function add(name, deps, compute, meta) {
       if (nodes[name]) throw new Error(`FRP: duplicate node "${name}"`);
-      nodes[name] = { name, deps, compute, kind, meta: meta || {} };
+      nodes[name] = { name, deps, compute, meta: meta || {} };
       order.push(name);
       return { name };
     }
@@ -24,19 +24,19 @@
       nodes, order,
 
       // Sources: functions of `t` only, no deps.
-      sig(name, fn, meta)   { return add(name, [], (t) => fn(t), 'source', meta); },
-      const(name, v, meta)  { return add(name, [], () => v,      'source', meta); },
-      clock(name, meta)     { return add(name, [], (t) => t,     'source', meta); },
+      sig(name, fn, meta)   { return add(name, [], (t) => fn(t), meta); },
+      const(name, v, meta)  { return add(name, [], () => v,      meta); },
+      clock(name, meta)     { return add(name, [], (t) => t,     meta); },
 
       // Pointwise combinators.
       map(name, f, a, meta) {
         return add(name, [a.name],
-                   (t, ctx) => f(ctx.at(a.name, t)), 'derived', meta);
+                   (t, ctx) => f(ctx.at(a.name, t)), meta);
       },
       map2(name, f, a, b, meta) {
         return add(name, [a.name, b.name],
                    (t, ctx) => f(ctx.at(a.name, t), ctx.at(b.name, t)),
-                   'derived', meta);
+                   meta);
       },
       // Variadic: f is called with an array of dep values at the current
       // tick. Mirrors `Signal (List α)` via `List.mapA id sigs` in the
@@ -45,19 +45,19 @@
         const depNames = sigs.map(s => s.name);
         return add(name, depNames,
                    (t, ctx) => f(depNames.map(d => ctx.at(d, t))),
-                   'derived', meta);
+                   meta);
       },
 
       // Time-shifting.
       advance(name, a, k, meta) {
         return add(name, [a.name],
-                   (t, ctx) => ctx.at(a.name, t + k), 'derived', meta);
+                   (t, ctx) => ctx.at(a.name, t + k), meta);
       },
       delay(name, a, k, meta) {
         // Lean uses Nat subtraction (truncates at 0). Mirror that.
         return add(name, [a.name],
                    (t, ctx) => ctx.at(a.name, Math.max(0, t - k)),
-                   'derived', meta);
+                   meta);
       },
 
       // Stateful: folds `step` over its own history. Self-references via
@@ -66,7 +66,7 @@
         return add(name, [], (t, ctx) => {
           if (t <= 0) return init;
           return step(ctx.at(name, t - 1));
-        }, 'derived', Object.assign({ stateful: true }, meta || {}));
+        }, Object.assign({ stateful: true }, meta || {}));
       },
 
       // Events: `Time → Option α`, encoded as `null | value`. Note that any
@@ -74,7 +74,7 @@
       // so signals must not produce null; use undefined-behavior only for
       // event-typed nodes.
       event(name, fn, meta) {
-        return add(name, [], (t) => fn(t), 'source',
+        return add(name, [], (t) => fn(t),
                    Object.assign({ type: 'event' }, meta || {}));
       },
       // Convenience: fires with `true` (or the given `value`) at each tick
@@ -83,7 +83,7 @@
       eventAt(name, times, value, meta) {
         const set = new Set(times);
         const v = value === undefined ? true : value;
-        return add(name, [], (t) => set.has(t) ? v : null, 'source',
+        return add(name, [], (t) => set.has(t) ? v : null,
           Object.assign({
             type: 'event',
             interactive: true,
@@ -99,7 +99,7 @@
         return add(name, [e1.name, e2.name], (t, ctx) => {
           const v1 = ctx.at(e1.name, t);
           return v1 !== null && v1 !== undefined ? v1 : ctx.at(e2.name, t);
-        }, 'derived', Object.assign({ type: 'event' }, meta || {}));
+        }, Object.assign({ type: 'event' }, meta || {}));
       },
 
       // Event.latch: signal that remembers the latest fire, `init` before
@@ -110,7 +110,7 @@
           if (ev !== null && ev !== undefined) return ev;
           if (t <= 0) return init;
           return ctx.at(name, t - 1);
-        }, 'derived', Object.assign({ stateful: true }, meta || {}));
+        }, Object.assign({ stateful: true }, meta || {}));
       },
 
       // accumulate init onNone onSome ev — event-driven stateful signal.
@@ -126,24 +126,39 @@
           const ev = ctx.at(e.name, t - 1);
           if (ev === null || ev === undefined) return onNone(prev);
           return onSome(ev, prev);
-        }, 'derived', Object.assign({ stateful: true }, meta || {}));
+        }, Object.assign({ stateful: true }, meta || {}));
       },
 
       evaluate(N) {
-        const values = {};
-        for (const name of order) values[name] = new Array(N);
+        const caches = {};
+        const active = new Set();
+        for (const name of order) caches[name] = new Map();
         const ctx = {
           at(name, t) {
-            const row = values[name];
-            if (row && t >= 0 && t < N && row[t] !== undefined) return row[t];
-            // Lookahead beyond [0, N) — recompute without caching. Fine for
-            // sources; derived-with-lookahead is rare and still terminates.
-            return nodes[name].compute(t, ctx);
+            const node = nodes[name];
+            if (!node) throw new Error(`FRP: unknown node "${name}"`);
+            const cache = caches[name];
+            if (cache.has(t)) return cache.get(t);
+
+            const key = name + '@' + t;
+            if (active.has(key)) {
+              throw new Error(`FRP: cyclic evaluation at "${name}" (t=${t})`);
+            }
+            active.add(key);
+            try {
+              const value = node.compute(t, ctx);
+              cache.set(t, value);
+              return value;
+            } finally {
+              active.delete(key);
+            }
           },
         };
+        const values = {};
         for (const name of order) {
+          values[name] = new Array(N);
           for (let t = 0; t < N; t++) {
-            values[name][t] = nodes[name].compute(t, ctx);
+            values[name][t] = ctx.at(name, t);
           }
         }
         return values;
@@ -166,13 +181,41 @@
     return String(v);
   }
 
+  function range(length, start) {
+    const offset = start ?? 0;
+    return Array.from({ length }, (_, i) => offset + i);
+  }
+
+  function classes(...names) {
+    return names.filter(Boolean).join(' ');
+  }
+
+  // Formatters may return either a primitive or `{ text, className }`.
+  // Normalize that choice once so every timing renderer behaves alike.
+  function formatted(format, value, name, t, node) {
+    const result = format(value, name, t, node);
+    if (result && typeof result === 'object') {
+      return {
+        text: result.text ?? '',
+        cls: result.className ?? '',
+      };
+    }
+    return { text: result ?? '', cls: '' };
+  }
+
+  function valueCell(format, value, name, t, node, cls, onPick) {
+    const result = formatted(format, value, name, t, node);
+    return { text: result.text, cls: classes(cls, result.cls), onPick };
+  }
+
   // ── shared timing-grid primitives ────────────────────────────────────
   // Header: corner + a row of tick labels. `focusable` gates both the class
   // and the click (matching renderTiming's conditional focus); focusable
   // ticks call `onPick(t)`.
-  function mkHeader(grid, ticks, focus, focusable, onPick) {
+  function mkHeader(grid, ticks, focus, focusable, onPick, cornerLabel) {
     const corner = document.createElement('div');
     corner.className = 'frp-corner';
+    corner.textContent = cornerLabel ?? '';
     grid.appendChild(corner);
     for (let t = 0; t < ticks; t++) {
       const th = document.createElement('div');
@@ -199,23 +242,77 @@
     return el;
   }
 
-  // Play/pause/reset bar: play toggles a `step` interval, reset runs `reset`.
-  function mkControls(container, step, reset, speed) {
-    const bar = document.createElement('div');
-    bar.className = 'frp-controls';
+  function makeTimingGrid(spec) {
+    const grid = document.createElement('div');
+    grid.className = 'frp-timing';
+    grid.style.setProperty('--frp-cols', spec.ticks);
+    mkHeader(grid, spec.ticks, spec.focus, spec.focusable, spec.onPick, spec.headerLabel);
+    for (const row of spec.rows) {
+      const label = document.createElement('div');
+      label.className = classes('frp-label', row.labelCls);
+      label.textContent = row.label;
+      grid.appendChild(label);
+      for (const cell of row.cells) {
+        grid.appendChild(mkCell(cell.text, cell.cls, cell.onPick));
+      }
+    }
+    return grid;
+  }
+
+  // One playback controller is shared by graph-backed timing tables and
+  // the standalone timeline widgets. Reset always pauses first; `bump`
+  // restarts a running interval after an interactive edit.
+  function playback(container, spec) {
     let playing = false, timer = null;
-    const play = document.createElement('button');
-    play.className = 'frp-ctrl-btn'; play.type = 'button'; play.textContent = '▶';
-    play.addEventListener('click', () => {
-      if (playing) { playing = false; play.textContent = '▶'; clearInterval(timer); }
-      else { playing = true; play.textContent = '⏸'; timer = setInterval(step, speed || 700); }
-    });
-    bar.appendChild(play);
-    const rst = document.createElement('button');
-    rst.className = 'frp-ctrl-btn'; rst.type = 'button'; rst.textContent = '⏮';
-    rst.addEventListener('click', reset);
-    bar.appendChild(rst);
-    container.appendChild(bar);
+    let playButton = null;
+    const speed = spec.speed ?? 700;
+
+    function schedule() { timer = setInterval(spec.step, speed); }
+    function play() {
+      if (playing) return;
+      playing = true;
+      if (playButton) playButton.textContent = '⏸';
+      schedule();
+    }
+    function pause() {
+      if (!playing) return;
+      playing = false;
+      if (playButton) playButton.textContent = '▶';
+      clearInterval(timer);
+      timer = null;
+    }
+    function reset() {
+      pause();
+      spec.reset();
+    }
+    function bump() {
+      if (!playing) return;
+      clearInterval(timer);
+      schedule();
+    }
+
+    if (spec.controls !== false) {
+      const bar = document.createElement('div');
+      bar.className = 'frp-controls';
+      playButton = document.createElement('button');
+      playButton.className = 'frp-ctrl-btn';
+      playButton.type = 'button';
+      playButton.textContent = '▶';
+      playButton.title = 'Play';
+      playButton.addEventListener('click', () => playing ? pause() : play());
+      bar.appendChild(playButton);
+
+      const resetButton = document.createElement('button');
+      resetButton.className = 'frp-ctrl-btn';
+      resetButton.type = 'button';
+      resetButton.textContent = '⏮';
+      resetButton.title = 'Reset to t=0';
+      resetButton.addEventListener('click', reset);
+      bar.appendChild(resetButton);
+      container.appendChild(bar);
+    }
+
+    return { play, pause, reset, bump };
   }
 
   // Scaffold for a focus-scrubbing timing widget: owns focus / render / grid
@@ -224,109 +321,100 @@
   function timelineWidget(container, spec) {
     const ticks    = spec.ticks;
     const controls = spec.controls !== false;
-    const cycle    = spec.cycle || ticks;
+    const cycle    = spec.cycle ?? ticks;
     container.classList.add('frp-widget');
-    let focus = 0, gridEl = null;
+    let focus = spec.initialFocus ?? 0, gridEl = null;
     function setFocus(t) { focus = t; render(); }
     function render() {
-      const grid = document.createElement('div');
-      grid.className = 'frp-timing';
-      grid.style.setProperty('--frp-cols', ticks);
-      mkHeader(grid, ticks, focus, true, setFocus);
-      for (const r of spec.rows(focus, setFocus)) {
-        const lab = document.createElement('div');
-        lab.className = 'frp-label' + (r.labelCls ? ' ' + r.labelCls : '');
-        lab.textContent = r.label;
-        grid.appendChild(lab);
-        for (const c of r.cells) grid.appendChild(mkCell(c.text, c.cls || '', c.onPick || null));
-      }
+      const grid = makeTimingGrid({
+        ticks, focus, focusable: true, onPick: setFocus,
+        headerLabel: spec.headerLabel,
+        rows: spec.rows(focus, setFocus),
+      });
       if (gridEl) gridEl.replaceWith(grid); else container.appendChild(grid);
       gridEl = grid;
     }
     render();
-    if (controls) mkControls(container, () => setFocus((focus + 1) % cycle), () => setFocus(0));
-    return { setTick: setFocus };
+    const transport = playback(container, {
+      controls,
+      speed: spec.playSpeed,
+      step: () => setFocus((focus + 1) % cycle),
+      reset: () => setFocus(spec.resetFocus ?? 0),
+    });
+    return { setTick: setFocus, ...transport };
   }
 
   function renderTiming(container, g, opts) {
     opts = opts || {};
-    const ticks  = opts.ticks  || 16;
-    const format = opts.format || defaultFormat;
+    const ticks  = opts.ticks  ?? 16;
+    const format = opts.format ?? defaultFormat;
     const hasControls = !!opts.controls;
     // Auto-compute play speed from graph depth so a wave finishes within
     // one tick interval. Widget can still override via opts.playSpeed.
     const maxDepth = Math.max(0, ...Object.values(computeRanks(g)));
-    const playSpeed = opts.playSpeed || Math.max(400, maxDepth * ANIM_MS);
+    const playSpeed = opts.playSpeed ?? Math.max(400, maxDepth * ANIM_MS);
 
     // Focus is active when either a subscriber is listening OR the widget
     // has controls of its own. Otherwise no column is highlighted and
     // header cells aren't clickable.
-    let focus = hasControls ? 0 : null;
+    let focus = hasControls ? (opts.initialTick ?? 0) : null;
     const subscribers = [];
     function notify() { for (const cb of subscribers) cb(focus); }
 
     container.classList.add('frp-widget');
 
     let gridEl = null;
+    let transport = null;
+    function setFocus(at) {
+      focus = at;
+      render();
+      notify();
+    }
     function render() {
       const values = g.evaluate(ticks);
-      const grid = document.createElement('div');
-      grid.className = 'frp-timing';
-      grid.style.setProperty('--frp-cols', ticks);
-
       const focusable = subscribers.length > 0 || hasControls;
-
-      mkHeader(grid, ticks, focus, focusable, (at) => {
-        focus = at;
-        render();
-        notify();
-      });
-
+      const rows = [];
       for (const name of g.order) {
         const node = g.nodes[name];
         const isEvent = node.meta.type === 'event';
         const interactive = isEvent && node.meta.interactive && node.meta.toggleAt;
-
-        const label = document.createElement('div');
-        label.className = 'frp-label' + (isEvent ? ' frp-label-event' : '');
-        label.textContent = name;
-        grid.appendChild(label);
-
         const row = values[name];
-        for (let t = 0; t < ticks; t++) {
-          const cell = document.createElement('div');
-          // Event sources feeding only into Convention-A `accumulate` can
-          // opt out of the t=0 click affordance via meta.noT0Click, since
-          // toggling ev@0 there has no observable effect.
-          const cellDisabled = interactive && node.meta.noT0Click && t === 0;
-          const cellInteractive = interactive && !cellDisabled;
-          let cls = 'frp-cell';
-          if (isEvent) cls += ' frp-cell-event';
-          if (cellInteractive) cls += ' frp-cell-interactive';
-          if (focus !== null && t === focus) cls += ' frp-focused';
-          const formatted = format(row[t], name, t, node);
-          if (formatted && typeof formatted === 'object') {
-            cell.textContent = formatted.text != null ? formatted.text : '';
-            if (formatted.className) cls += ' ' + formatted.className;
-          } else {
-            cell.textContent = formatted;
-          }
-          cell.className = cls;
-          if (cellInteractive) {
+        rows.push({
+          label: name,
+          labelCls: isEvent ? 'frp-label-event' : '',
+          cells: range(ticks).map((t) => {
+            // Event sources feeding only into Convention-A `accumulate` can
+            // opt out of the t=0 click affordance via meta.noT0Click, since
+            // toggling ev@0 there has no observable effect.
+            const cellDisabled = interactive && node.meta.noT0Click && t === 0;
+            const cellInteractive = interactive && !cellDisabled;
             const tickAt = t;
-            cell.addEventListener('click', () => {
+            const onPick = cellInteractive ? () => {
               node.meta.toggleAt(tickAt);
               if (focus !== null) {
                 focus = tickAt;
-                bumpPlayTimer();
+                transport.bump();
               }
               render();
               notify();
-            });
-          }
-          grid.appendChild(cell);
-        }
+            } : null;
+            return valueCell(
+              format, row[t], name, t, node,
+              classes(
+                isEvent && 'frp-cell-event',
+                cellInteractive && 'frp-cell-interactive',
+                focus !== null && t === focus && 'frp-focused'
+              ),
+              onPick
+            );
+          }),
+        });
       }
+
+      const grid = makeTimingGrid({
+        ticks, focus, focusable, onPick: setFocus,
+        headerLabel: opts.headerLabel, rows,
+      });
 
       if (gridEl) gridEl.replaceWith(grid);
       else        container.appendChild(grid);
@@ -335,66 +423,23 @@
 
     render();
 
-    // VCR-style play/pause/reset bar, opt-in via opts.controls.
-    let playing = false;
-    let playTimer = null;
-    let playBtn = null;
-    function playStep() {
-      focus = focus == null ? 0 : (focus + 1) % ticks;
-      render();
-      notify();
-    }
-    function play() {
-      if (playing) return;
-      playing = true;
-      if (playBtn) playBtn.textContent = '⏸';
-      playTimer = setInterval(playStep, playSpeed);
-    }
-    function pause() {
-      if (!playing) return;
-      playing = false;
-      if (playBtn) playBtn.textContent = '▶';
-      clearInterval(playTimer);
-      playTimer = null;
-    }
-    function reset() { pause(); focus = 0; render(); notify(); }
-    // Reset the play interval so the next tick fires `playSpeed` from
-    // now — used after an event-toggle jump so the toggled tick gets a
-    // full interval on screen instead of being cut short.
-    function bumpPlayTimer() {
-      if (!playing) return;
-      clearInterval(playTimer);
-      playTimer = setInterval(playStep, playSpeed);
-    }
-
-    if (hasControls) {
-      const controls = document.createElement('div');
-      controls.className = 'frp-controls';
-      playBtn = document.createElement('button');
-      playBtn.className = 'frp-ctrl-btn';
-      playBtn.type = 'button';
-      playBtn.textContent = '▶';
-      playBtn.title = 'Play';
-      playBtn.addEventListener('click', () => playing ? pause() : play());
-      controls.appendChild(playBtn);
-      const resetBtn = document.createElement('button');
-      resetBtn.className = 'frp-ctrl-btn';
-      resetBtn.type = 'button';
-      resetBtn.textContent = '⏮';
-      resetBtn.title = 'Reset to t=0';
-      resetBtn.addEventListener('click', reset);
-      controls.appendChild(resetBtn);
-      container.appendChild(controls);
-    }
+    transport = playback(container, {
+      controls: hasControls,
+      speed: playSpeed,
+      step: () => setFocus(focus == null ? 0 : (focus + 1) % ticks),
+      reset: () => setFocus(0),
+    });
 
     return {
-      setTick(t) { focus = t; render(); notify(); },
-      play, pause, reset,
+      setTick: setFocus,
+      play: transport.play,
+      pause: transport.pause,
+      reset: transport.reset,
       subscribe(cb) {
         const wasEmpty = subscribers.length === 0;
         subscribers.push(cb);
         if (wasEmpty && focus === null) {
-          focus = opts.initialTick != null ? opts.initialTick : 0;
+          focus = opts.initialTick ?? 0;
           render();
         }
         cb(focus);
@@ -402,204 +447,345 @@
     };
   }
 
+  // These row builders contain the meaning of each visualization without
+  // touching the DOM. Keeping that layer pure makes coordinate-system and
+  // right-edge behavior testable independently of rendering.
+  function extendRows(model, focus, setFocus) {
+    return [
+      {
+        label: model.label,
+        cells: model.inputValues.map((value, t) => valueCell(
+          model.format, value, null, t, null,
+          t >= focus && t < focus + model.window ? 'frp-window' : '',
+          () => setFocus(t)
+        )),
+      },
+      {
+        label: model.outLabel,
+        cells: model.outputValues.map((value, t) => valueCell(
+          model.format, value, null, t, null,
+          t === focus ? 'frp-window-out' : '',
+          () => setFocus(t)
+        )),
+      },
+    ];
+  }
+
+  function refocusRows(model, focus, setFocus) {
+    const sourceIndices = model.indices.map(n => focus + n);
+    const focusedValues = sourceIndices.map(model.input);
+    const windowValues = focusedValues.slice(0, model.window);
+    return [
+      {
+        label: model.label,
+        cells: model.originalValues.map((value, t) => valueCell(
+          model.format, value, null, t, null,
+          t >= focus && t < focus + model.window ? 'frp-window' : '',
+          () => setFocus(t)
+        )),
+      },
+      {
+        label: 'local n',
+        labelCls: 'frp-refocus-start frp-refocus-index',
+        cells: model.indices.map(n => ({
+          text: String(n),
+          cls: classes(
+            'frp-refocus-start', 'frp-refocus-index',
+            n < model.window && 'frp-refocus-read'
+          ),
+        })),
+      },
+      {
+        label: 'global t+n',
+        labelCls: 'frp-refocus-index',
+        cells: sourceIndices.map((t, n) => ({
+          text: String(t),
+          cls: classes('frp-refocus-index', n < model.window && 'frp-refocus-read'),
+        })),
+      },
+      {
+        label: 'drop ' + focus + ' ' + model.label,
+        cells: focusedValues.map((value, n) => valueCell(
+          model.format, value, null, focus + n, null,
+          classes(n < model.window && 'frp-window', n === 0 && 'frp-dup-head')
+        )),
+      },
+      {
+        label: model.outLabel,
+        cells: model.indices.map(n => n === 0
+          ? valueCell(model.format, model.f(windowValues), null, focus, null, 'frp-window-out')
+          : { text: '', cls: 'frp-blank' }),
+      },
+    ];
+  }
+
+  // Shared by the infinite, globally aligned Signal staircase and the finite,
+  // left-aligned NonEmpty tails triangle.
+  function suffixRows(model, focus, setFocus) {
+    return range(model.depth).map((t) => ({
+      label: 'drop ' + t,
+      labelCls: t === focus ? 'frp-dup-focus' : '',
+      cells: range(model.columns).map((column) => {
+        const sourceIndex = model.alignment === 'left' ? t + column : column;
+        const visible = model.alignment === 'left'
+          ? sourceIndex < model.sourceLength
+          : column >= t;
+        const onPick = () => setFocus(t);
+        if (!visible) return { text: '', cls: 'frp-blank', onPick };
+
+        const isHead = model.alignment === 'left' ? column === 0 : column === t;
+        const distance = model.alignment === 'left' ? column : column - t;
+        const isRead = model.focusWidth == null || distance < model.focusWidth;
+        const focusClass = t === focus && isRead ? model.focusClass : '';
+        return valueCell(
+          model.format, model.valueAt(sourceIndex), null, sourceIndex, null,
+          classes(isHead && 'frp-dup-head', focusClass), onPick
+        );
+      }),
+    }));
+  }
+
+  function duplicateRows(model, focus, setFocus) {
+    const input = {
+      label: model.label,
+      cells: range(model.ticks).map(t => valueCell(
+        model.format, model.input(t), null, t, null,
+        t === focus ? 'frp-focused' : ''
+      )),
+    };
+    return [input, ...suffixRows({
+      columns: model.ticks,
+      depth: model.depth,
+      alignment: 'global',
+      valueAt: model.input,
+      format: model.format,
+      focusClass: 'frp-dup-focus',
+    }, focus, setFocus)];
+  }
+
+  function extendFactoredRows(model, focus, setFocus) {
+    const input = {
+      label: model.label,
+      cells: range(model.ticks).map(t => valueCell(
+        model.format, model.input(t), null, t, null,
+        t >= focus && t < focus + model.window ? 'frp-window' : '',
+        () => setFocus(t)
+      )),
+    };
+    const suffixes = suffixRows({
+      columns: model.ticks,
+      depth: model.depth,
+      alignment: 'global',
+      valueAt: model.input,
+      format: model.format,
+      focusClass: 'frp-window',
+      focusWidth: model.window,
+    }, focus, setFocus);
+    const output = {
+      label: model.outLabel,
+      cells: model.outputValues.map((value, t) => valueCell(
+        model.format, value, null, t, null,
+        t === focus ? 'frp-window-out' : '',
+        () => setFocus(t)
+      )),
+    };
+    return [input, ...suffixes, output];
+  }
+
+  function delayRows(model, focus, setFocus) {
+    const sourceAt = t => Math.max(0, t - model.delay);
+    return [
+      {
+        label: model.label,
+        cells: range(model.ticks).map(t => valueCell(
+          model.format, model.input(t), null, t, null,
+          t === sourceAt(focus) ? 'frp-window' : '',
+          () => setFocus(t)
+        )),
+      },
+      {
+        label: model.outLabel,
+        cells: range(model.ticks).map(t => valueCell(
+          model.format, model.input(sourceAt(t)), null, sourceAt(t), null,
+          classes(t < model.delay && 'frp-clamp', t === focus && 'frp-window-out'),
+          () => setFocus(t)
+        )),
+      },
+    ];
+  }
+
+  function nonEmptyRows(model, focus, setFocus) {
+    const input = {
+      label: model.label,
+      cells: model.values.map((value, t) => valueCell(
+        model.format, value, null, t, null,
+        t === focus ? 'frp-focused' : '',
+        () => setFocus(t)
+      )),
+    };
+    const suffixes = suffixRows({
+      columns: model.values.length,
+      depth: model.values.length,
+      alignment: 'left',
+      sourceLength: model.values.length,
+      valueAt: t => model.values[t],
+      format: model.format,
+      focusClass: 'frp-window',
+      focusWidth: model.window,
+    }, focus, setFocus);
+    const output = {
+      label: model.outLabel,
+      cells: model.outputValues.map((value, t) => valueCell(
+        model.format, value, null, t, null,
+        t === focus ? 'frp-window-out' : '',
+        () => setFocus(t)
+      )),
+    };
+    return [input, ...suffixes, output];
+  }
+
   // Sliding-window `extend`: a query `f` over the window [t, t+k) of `s`,
   // producing `extend f s`. The focused column marks the window on the input
   // row and the result on the output row — scrub and the stencil slides.
   function renderExtend(container, opts) {
     opts = opts || {};
-    const ticks    = opts.ticks    || 12;
-    const k        = opts.window   || 2;
-    const input    = opts.input    || ((t) => t);
-    const f        = opts.f        || ((w) => w[k - 1] - w[0]);
-    const label    = opts.label    || 's';
-    const outLabel = opts.outLabel || 'extend f s';
-    const format   = opts.format   || defaultFormat;
-
-    // `s` reads ahead past `ticks` freely (it's a function), so right-edge
-    // windows are still well-defined — matching Signal being infinite.
-    const win    = (t) => Array.from({ length: k }, (_, i) => input(t + i));
-    const inRow  = Array.from({ length: ticks }, (_, t) => input(t));
-    const outRow = Array.from({ length: ticks }, (_, t) => f(win(t)));
-    const cells  = (row, clsAt, setFocus) => row.map((v, t) =>
-      ({ text: format(v, null, t, null), cls: clsAt(t), onPick: () => setFocus(t) }));
-
+    const ticks = opts.ticks ?? 12;
+    const windowSize = opts.window ?? 2;
+    const input = opts.input ?? (t => t);
+    const f = opts.f ?? (window => window[windowSize - 1] - window[0]);
+    const windowAt = t => range(windowSize, t).map(input);
+    const model = {
+      ticks,
+      window: windowSize,
+      inputValues: range(ticks).map(input),
+      outputValues: range(ticks).map(t => f(windowAt(t))),
+      label: opts.label ?? 's',
+      outLabel: opts.outLabel ?? 'extend f s',
+      format: opts.format ?? defaultFormat,
+    };
     return timelineWidget(container, {
-      ticks, controls: opts.controls !== false,
-      rows: (focus, setFocus) => [
-        { label,           cells: cells(inRow,  (t) => (t >= focus && t < focus + k) ? 'frp-window' : '', setFocus) },
-        { label: outLabel, cells: cells(outRow, (t) => (t === focus) ? 'frp-window-out' : '', setFocus) },
-      ],
+      ticks,
+      controls: opts.controls !== false,
+      initialFocus: opts.initialTick,
+      playSpeed: opts.playSpeed,
+      rows: (focus, setFocus) => extendRows(model, focus, setFocus),
+    });
+  }
+
+  // Refocus a complete trace at t. The original trace keeps its global
+  // coordinates, while `drop t s` is displayed in a second coordinate system:
+  // local index n always starts at zero and maps back to source index t+n.
+  function renderRefocus(container, opts) {
+    opts = opts || {};
+    const ticks = opts.ticks ?? 10;
+    const windowSize = opts.window ?? 2;
+    const input = opts.input ?? (t => t);
+    const model = {
+      input,
+      f: opts.f ?? (window => window[windowSize - 1] - window[0]),
+      window: windowSize,
+      indices: range(ticks),
+      originalValues: range(ticks).map(input),
+      label: opts.label ?? 's',
+      outLabel: opts.outLabel ?? 'f (drop t s)',
+      format: opts.format ?? defaultFormat,
+    };
+    return timelineWidget(container, {
+      ticks,
+      controls: opts.controls !== false,
+      cycle: opts.cycle ?? ticks,
+      initialFocus: opts.initialTick,
+      headerLabel: opts.headerLabel ?? 'global t',
+      playSpeed: opts.playSpeed,
+      rows: (focus, setFocus) => refocusRows(model, focus, setFocus),
     });
   }
 
   // `duplicate` as the staircase of suffixes (tails). Row t is `drop t s`,
   // aligned so its head sits under column t; the diagonal of heads spells out
-  // the input (`map extract ∘ duplicate = id`). Focusing t lights that suffix.
+  // the input (`map extract ∘ duplicate = id`).
   function renderDuplicate(container, opts) {
     opts = opts || {};
-    const ticks    = opts.ticks || 10;
-    const depth    = Math.min(opts.depth || ticks, ticks);
-    const input    = opts.input || ((t) => t);
-    const label    = opts.label || 's';
-    const format = opts.format || defaultFormat;
-    const fmt = (c) => format(input(c), null, c, null);
-
+    const ticks = opts.ticks ?? 10;
+    const depth = Math.min(opts.depth ?? ticks, ticks);
+    const model = {
+      ticks, depth,
+      input: opts.input ?? (t => t),
+      label: opts.label ?? 's',
+      format: opts.format ?? defaultFormat,
+    };
     return timelineWidget(container, {
       ticks, controls: opts.controls !== false, cycle: depth,
-      rows: (focus, setFocus) => {
-        // input row (no click); then one row per suffix `drop t s`.
-        const rows = [{ label, cells: Array.from({ length: ticks }, (_, c) =>
-          ({ text: fmt(c), cls: c === focus ? 'frp-focused' : '' })) }];
-        for (let t = 0; t < depth; t++) {
-          const at = t;
-          rows.push({
-            label: 'drop ' + t,
-            labelCls: t === focus ? 'frp-dup-focus' : '',
-            cells: Array.from({ length: ticks }, (_, c) => {
-              let cls = '', text = '';
-              if (c < t) {
-                cls = 'frp-blank';                            // outside this suffix
-              } else {
-                text = fmt(c);                                // (drop t s)(c) = s(c)
-                if (c === t) cls = 'frp-dup-head';            // head of this suffix = extract
-                if (t === focus) cls += (cls ? ' ' : '') + 'frp-dup-focus';
-              }
-              return { text, cls, onPick: () => setFocus(at) };
-            }),
-          });
-        }
-        return rows;
-      },
+      initialFocus: opts.initialTick, playSpeed: opts.playSpeed,
+      rows: (focus, setFocus) => duplicateRows(model, focus, setFocus),
     });
   }
 
-  // Capstone: `extend = map f ∘ duplicate`, in one figure. The staircase is
-  // `duplicate` (row t = drop t s); on the focused row, f's window [t, t+k) is
-  // lit and its result lands in the output cell below — that collapse is
-  // `map f`. Scrub down the staircase to watch each suffix fold to a value.
+  // Capstone: `extend = map f ∘ duplicate`, in one figure.
   function renderExtendFactored(container, opts) {
     opts = opts || {};
-    const ticks    = opts.ticks    || 8;
-    const depth    = Math.min(opts.depth || 6, ticks);
-    const k        = opts.window   || 2;
-    const input    = opts.input    || ((t) => t);
-    const f        = opts.f        || ((w) => w[k - 1] - w[0]);
-    const label    = opts.label    || 's';
-    const outLabel = opts.outLabel || 'extend f s';
-    const format   = opts.format   || defaultFormat;
-
-    const fmt    = (c) => format(input(c), null, c, null);
-    const win    = (t) => Array.from({ length: k }, (_, i) => input(t + i));
-    const outRow = Array.from({ length: ticks }, (_, t) => f(win(t)));
-
+    const ticks = opts.ticks ?? 8;
+    const depth = Math.min(opts.depth ?? 6, ticks);
+    const windowSize = opts.window ?? 2;
+    const input = opts.input ?? (t => t);
+    const f = opts.f ?? (window => window[windowSize - 1] - window[0]);
+    const model = {
+      ticks, depth, input, f,
+      window: windowSize,
+      outputValues: range(ticks).map(t => f(range(windowSize, t).map(input))),
+      label: opts.label ?? 's',
+      outLabel: opts.outLabel ?? 'extend f s',
+      format: opts.format ?? defaultFormat,
+    };
     return timelineWidget(container, {
       ticks, controls: opts.controls !== false, cycle: depth,
-      rows: (focus, setFocus) => {
-        const inWin = (c) => (c >= focus && c < focus + k) ? 'frp-window' : '';
-        const rows = [{ label, cells: Array.from({ length: ticks }, (_, c) =>
-          ({ text: fmt(c), cls: inWin(c), onPick: () => setFocus(c) })) }];
-        // duplicate: one row per suffix; on the focused row, f's window is lit.
-        for (let t = 0; t < depth; t++) {
-          const at = t;
-          rows.push({
-            label: 'drop ' + t,
-            labelCls: t === focus ? 'frp-dup-focus' : '',
-            cells: Array.from({ length: ticks }, (_, c) => {
-              if (c < t) return { text: '', cls: 'frp-blank', onPick: () => setFocus(at) };
-              let cls = (c === t) ? 'frp-dup-head' : '';
-              if (t === focus && c < t + k) cls += (cls ? ' ' : '') + 'frp-window';
-              return { text: fmt(c), cls, onPick: () => setFocus(at) };
-            }),
-          });
-        }
-        // map f: each suffix collapsed to one value = extend f s.
-        rows.push({ label: outLabel, cells: Array.from({ length: ticks }, (_, c) =>
-          ({ text: format(outRow[c], null, c, null), cls: c === focus ? 'frp-window-out' : '',
-             onPick: () => setFocus(c) })) });
-        return rows;
-      },
+      initialFocus: opts.initialTick, playSpeed: opts.playSpeed,
+      rows: (focus, setFocus) => extendFactoredRows(model, focus, setFocus),
     });
   }
 
-  // `delay k s` — the past-shift, `fun t => s(max(0, t - k))`. The output
-  // reads input `max(0, t-k)`; the first k cells are *clamped* to `s 0`
-  // (Nat subtraction truncates), marked `frp-clamp`. This is the deliberate
-  // contrast to `duplicate`, whose earlier columns are blank (out of domain)
-  // rather than held: `drop` advances (no value before), `delay` retards
-  // (holds `s 0`).
+  // `delay k s` — the past-shift, `fun t => s(max(0, t - k))`.
   function renderDelay(container, opts) {
     opts = opts || {};
-    const ticks    = opts.ticks    || 12;
-    const k        = opts.delay    || 3;
-    const input    = opts.input    || ((t) => t);
-    const label    = opts.label    || 's';
-    const outLabel = opts.outLabel || ('delay ' + k + ' s');
-    const format   = opts.format   || defaultFormat;
-    const src = (t) => Math.max(0, t - k);
-    const fmt = (c) => format(input(c), null, c, null);
-
+    const delay = opts.delay ?? 3;
+    const model = {
+      ticks: opts.ticks ?? 12,
+      delay,
+      input: opts.input ?? (t => t),
+      label: opts.label ?? 's',
+      outLabel: opts.outLabel ?? ('delay ' + delay + ' s'),
+      format: opts.format ?? defaultFormat,
+    };
     return timelineWidget(container, {
-      ticks, controls: opts.controls !== false,
-      rows: (focus, setFocus) => [
-        // input: the source cell the focused output reads is lit.
-        { label, cells: Array.from({ length: ticks }, (_, c) =>
-          ({ text: fmt(c), cls: c === src(focus) ? 'frp-window' : '', onPick: () => setFocus(c) })) },
-        // output: cells before k are clamped to s 0; the focused result is lit.
-        { label: outLabel, cells: Array.from({ length: ticks }, (_, c) => {
-            let cls = c < k ? 'frp-clamp' : '';
-            if (c === focus) cls += (cls ? ' ' : '') + 'frp-window-out';
-            return { text: fmt(src(c)), cls, onPick: () => setFocus(c) };
-          }) },
-      ],
+      ticks: model.ticks, controls: opts.controls !== false,
+      initialFocus: opts.initialTick, playSpeed: opts.playSpeed,
+      rows: (focus, setFocus) => delayRows(model, focus, setFocus),
     });
   }
 
-  // The finite comonad: a non-empty list with a head "focus". Unlike Signal,
-  // everything terminates and fits on screen — `duplicate` is the *complete*
-  // shrinking tails triangle (left-aligned; first column = the heads = the
-  // input, i.e. `map extract ∘ duplicate = id`), and `extend f` collapses each
-  // suffix to one value with no off-screen reads. `opts.window` (optional)
-  // makes f read only the first k of each suffix; default is the whole suffix.
+  // The finite comonad: `duplicate` is the complete shrinking tails triangle,
+  // and `extend f` collapses each suffix to one value with no off-screen reads.
   function renderNonEmpty(container, opts) {
     opts = opts || {};
-    const values   = opts.values   || [1, 2, 3, 4, 5];
-    const n        = values.length;
-    const k        = opts.window;                                  // undefined = whole suffix
-    const f        = opts.f        || ((w) => w.reduce((a, b) => a + b, 0));  // default: sum
-    const label    = opts.label    || 's';
-    const outLabel = opts.outLabel || 'extend f s';
-    const format   = opts.format   || defaultFormat;
-
-    const suffix  = (t) => values.slice(t);
-    const readWin = (t) => (k == null) ? suffix(t) : suffix(t).slice(0, k);
-    const outRow  = Array.from({ length: n }, (_, t) => f(readWin(t)));
-    const fmt = (v, c) => format(v, null, c, null);
-
+    const values = opts.values ?? [1, 2, 3, 4, 5];
+    const windowSize = opts.window; // undefined = the whole suffix
+    const f = opts.f ?? (window => window.reduce((a, b) => a + b, 0));
+    const readWindow = t => {
+      const suffix = values.slice(t);
+      return windowSize == null ? suffix : suffix.slice(0, windowSize);
+    };
+    const model = {
+      values,
+      window: windowSize,
+      outputValues: range(values.length).map(t => f(readWindow(t))),
+      label: opts.label ?? 's',
+      outLabel: opts.outLabel ?? 'extend f s',
+      format: opts.format ?? defaultFormat,
+    };
     return timelineWidget(container, {
-      ticks: n, controls: opts.controls !== false, cycle: n,
-      rows: (focus, setFocus) => {
-        const rows = [{ label, cells: values.map((v, c) =>
-          ({ text: fmt(v, c), cls: c === focus ? 'frp-focused' : '', onPick: () => setFocus(c) })) }];
-        // duplicate: the shrinking tails triangle. Row t = drop t s, left-aligned.
-        for (let t = 0; t < n; t++) {
-          const at = t;
-          rows.push({
-            label: 'drop ' + t,
-            labelCls: t === focus ? 'frp-dup-focus' : '',
-            cells: Array.from({ length: n }, (_, c) => {
-              if (t + c >= n) return { text: '', cls: 'frp-blank', onPick: () => setFocus(at) };
-              let cls = (c === 0) ? 'frp-dup-head' : '';          // head of suffix = extract
-              const inWin = (k == null) ? true : (c < k);
-              if (t === focus && inWin) cls += (cls ? ' ' : '') + 'frp-window';  // what f reads
-              return { text: fmt(values[t + c], t + c), cls, onPick: () => setFocus(at) };
-            }),
-          });
-        }
-        // map f: each suffix collapsed to one value = extend f s.
-        rows.push({ label: outLabel, cells: outRow.map((v, c) =>
-          ({ text: fmt(v, c), cls: c === focus ? 'frp-window-out' : '', onPick: () => setFocus(c) })) });
-        return rows;
-      },
+      ticks: values.length, controls: opts.controls !== false, cycle: values.length,
+      initialFocus: opts.initialTick, playSpeed: opts.playSpeed,
+      rows: (focus, setFocus) => nonEmptyRows(model, focus, setFocus),
     });
   }
 
@@ -703,6 +889,16 @@
     /* extend widget: the window the query reads, and the result it produces */
     .frp-cell.frp-window     { background: var(--paper-2); box-shadow: inset 0 0 0 2px var(--accent); }
     .frp-cell.frp-window-out { background: var(--accent); color: var(--paper); font-weight: 700; }
+    /* refocus widget: a second, local coordinate system below the source */
+    .frp-label.frp-refocus-start,
+    .frp-cell.frp-refocus-start { border-top: 2px solid var(--rule); }
+    .frp-label.frp-refocus-index,
+    .frp-cell.frp-refocus-index {
+      background: var(--paper-2);
+      color: var(--mute);
+      font-size: 0.85em;
+    }
+    .frp-cell.frp-refocus-read { color: var(--accent); font-weight: 700; }
     /* duplicate widget: staircase of suffixes (tails) */
     .frp-cell.frp-blank      { background: var(--paper); opacity: 0.2; }
     .frp-cell.frp-dup-head   { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -744,8 +940,8 @@
     const markerId = `frp-arrow-${__graphN++}`;
 
     // Layout constants (SVG user units = px, no viewBox scaling).
-    const CELL_W = opts.cellWidth  || 130;
-    const CELL_H = opts.cellHeight || 84;
+    const CELL_W = opts.cellWidth  ?? 130;
+    const CELL_H = opts.cellHeight ?? 84;
     const NODE_H = 30;
     const VAL_GAP = 14;
     const PAD    = 18;
@@ -759,14 +955,14 @@
       let maxRow = 0, maxCol = 0;
       for (const name of g.order) {
         const m = g.nodes[name].meta;
-        maxRow = Math.max(maxRow, m.row || 0);
-        maxCol = Math.max(maxCol, m.col || 0);
+        maxRow = Math.max(maxRow, m.row ?? 0);
+        maxCol = Math.max(maxCol, m.col ?? 0);
       }
       width  = (maxCol + 1) * CELL_W + PAD * 2;
       height = (maxRow + 1) * CELL_H + PAD * 2;
       for (const name of g.order) {
         const m = g.nodes[name].meta;
-        const row = m.row || 0, col = m.col || 0;
+        const row = m.row ?? 0, col = m.col ?? 0;
         const cx = PAD + col * CELL_W + CELL_W / 2;
         const cy = PAD + row * CELL_H + CELL_H / 2;
         const w  = Math.max(64, name.length * CH_W + 20);
@@ -882,22 +1078,16 @@
         particle.setAttribute('opacity', 0);
         svg.appendChild(particle);
 
-        animations.push({
-          path, particle,
-          depName: dep,
-          destDepth: depths[name] || 1,
-        });
+        animations.push({ path, particle, depName: dep });
       }
     }
 
     let animGen = 0;
 
     function writeValue(name, v, t) {
-      const formatted = format(v, name, t, g.nodes[name]);
-      const text = typeof formatted === 'string'
-        ? formatted
-        : (formatted && formatted.text) || '';
-      valueEls[name].textContent = text;
+      const result = formatted(format, v, name, t, g.nodes[name]);
+      valueEls[name].textContent = result.text;
+      valueEls[name].setAttribute('class', classes('frp-gnode-value', result.cls));
     }
 
     // Wave-driven: each node's value updates when the wave arrives at it,
@@ -913,7 +1103,7 @@
       // Value updates at each node's arrival time. Depth-0 nodes update
       // synchronously so the tick boundary paints in the same frame.
       for (const name of g.order) {
-        const d = depths[name] || 0;
+        const d = depths[name] ?? 0;
         if (d === 0) {
           writeValue(name, values[name][newT], newT);
         } else {
@@ -927,7 +1117,7 @@
       // Edge animations, starting when the source has updated.
       for (const { path, particle, depName } of animations) {
         if (Object.is(values[depName][oldT], values[depName][newT])) continue;
-        const startDelay = (depths[depName] || 0) * ANIM_MS;
+        const startDelay = (depths[depName] ?? 0) * ANIM_MS;
         setTimeout(() => {
           if (gen !== animGen) return;
           const total = path.getTotalLength();
@@ -1014,8 +1204,8 @@
 
     container.appendChild(svg);
 
-    const ticks  = opts.ticks  || 16;
-    const format = opts.format || defaultFormat;
+    const ticks  = opts.ticks  ?? 16;
+    const format = opts.format ?? defaultFormat;
 
     let lastTick = null;
     function setTick(t) {
@@ -1035,7 +1225,7 @@
         // still showing pre-lastTick values. Snap everything to
         // lastTick's state before launching the new wave.
         for (const name of g.order) {
-          if ((depths[name] || 0) > 0) {
+          if ((depths[name] ?? 0) > 0) {
             writeValue(name, values[name][lastTick], lastTick);
           }
         }
@@ -1044,9 +1234,9 @@
       lastTick = t;
     }
 
-    setTick(opts.initialTick != null ? opts.initialTick : 0);
+    setTick(opts.initialTick ?? 0);
     return { setTick };
   }
 
-  window.FRP = { graph, renderTiming, renderGraph, renderExtend, renderDuplicate, renderExtendFactored, renderDelay, renderNonEmpty, defaultFormat, computeRanks };
+  window.FRP = { graph, renderTiming, renderGraph, renderExtend, renderRefocus, renderDuplicate, renderExtendFactored, renderDelay, renderNonEmpty, defaultFormat, computeRanks };
 })();

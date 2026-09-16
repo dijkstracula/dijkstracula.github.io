@@ -375,7 +375,7 @@ Bad news, though, it doesn't work!
 Type mismatch
   sig.property
 has type
-  □ (LTL.atom inv) sig.val
+  (□ (LTL.atom inv)) sig.val
 but is expected to have type
   ∀ (t : Time), inv (vals t)
 ```

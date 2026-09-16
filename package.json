@@ -5,6 +5,8 @@
   "scripts": {
     "start": "eleventy --serve",
     "build": "node scripts/fetch-feeds.js && eleventy",
+    "test": "npm run test:frp",
+    "test:frp": "node --test scripts/test-frp-runtime.js",
     "fetch-feeds": "node scripts/fetch-feeds.js",
     "dither:headshot": "node scripts/dither-asset.js src/assets/me.jpg src/assets/me-dithered.png 2",
     "fonts:subset": "node scripts/subset-math.js"

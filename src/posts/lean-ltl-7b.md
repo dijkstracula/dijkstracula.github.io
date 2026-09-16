@@ -1,819 +1,583 @@
 ---
 layout: post.njk
-title: "FRP in Lean: Hoare Logic and loops"
-date: 2026-07-10
-tags: [post, lean, reactive-programming, frp, hoare-logic]
-excerpt: "New program logic just dropped!"
+title: "FRP in Lean: LTL modalities as FRP algebraic structures"
+date: 2026-08-30
+tags: [post, lean, reactive-programming, frp]
+excerpt: "Squaring the circle to support every LTL connective in an FRP type"
 series: lean-ltl
 inlineCodeLang: lean4
-series_title: "Hoare Logic"
+series_title: "Modalities as algebras"
 draft: true
 ---
 
 <script src="/js/frp/runtime.js"></script>
 
-Last time we implemented a series of combinators that transformed not just data
-values that might flow through a functional reactive program, but invariants
-about that data.  Recall our `RSignal.map` function:
+## Welcome back!
 
-```lean4
-def map
-  {pre: StateProp α} {post: StateProp β}
-  (f: {a: α // pre a} → {b : β // post b})
-  : (□ α // pre) → (□ β // post) := fun s => ...
-```
+TODO: connective tissue
 
-Given a precondition over the input type `a` and a postcondition over the
-output type `β`, and a mapping function that turns an `a` that satisfies `pre`
-into a `β` that satisfies `post`, we can turn a signal of `a`s where `pre` is a
-safety property into a signal of `β`s with -- yes, you guessed it -- `post` as
-a safety property.  (The other combinators we wrote had a similar sort of
-shape: consume a refined signal and somehow transform its value and safety
-property).
+It certainly feels like there's some underlying algebraic structure here. In
+this post, we're going to do a generalisation exercise to uncover just that
+structure.  The intention here is, at the end of the exercise, for us to have
+"mined" a correct and complete FRP library API from that underlying structure,
+so that in future posts we can start writing _really_ interesting programs.
 
-Someone pointed out that this looks a lot like [_Hoare
-logic_](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare.html),
-which is a classic way of reasoning about sequential, imperative, mutable
-programs.  (This is in contrast to what we've been doing so far: reasoning
-about concurrent, functional programs!) I thought it might be fun to see how
-far we can connect Hoare logic to our FRP library. I have a suspicion that
-we'll get most, but not _all_ of the way there, and it'll help reveal if
-there's any gaps in our library.
+## Events, Monads, and composing witnesses
 
-## The essence of Hoare logic, in one formula
+Back when we defined `Event`s we made them part of Lean's `Functor` typeclass.
+We hinted at a bit more generality than what's actually there.
 
-We'll see exactly what sorts of program behaviour we can express in Hoare logic
-soon enough, but the most important part of the logic is the _Hoare triple_.
-It's, as you might expect, a logical expression with three parts:
+## Signals, Comonads, and Tralfamadorians
 
-::: tip
-The Hoare triple `{P} c {Q}` is made up of a precondition `P`, a postcondition
-`Q`, and a "command" (a statement in some imperative programming language) `c`.
-A Hoare triple is valid if, under the assumption that `P` holds before `c`
-executes, `Q` will hold after it executes.
-:::
-
-A classic Hoare triple (which I'm borrowing from the _Software Foundations vol
-2_ chapter linked above might be `{i == 0} i++ {i == 1}`: if `i` was `0`
-before incrementing it, it'll be `1` after.  Another valid triple with the same
-precondition might be `{i == 0} i++ {i > 0}` - incrementing a zero-value
-variable will leave it as a positive-valued variable.  One more: `{10 < 20} i++
-{j == 99}`: here, neither the precondition nor the postcondition state anything
-about `i`, and the latter refers to a totally different (presumably in-scope)
-variable!
+We've seen earlier in this series -- and you've almost certainly seen elsewhere
+in the world -- that monads are values that you can put into a computational
+context, and sequence operations over those values.  (To be a proper monad, you
+also need to behave like one, by always following the _monad laws_, but mere
+mortal programming languages like Scala or Haskell make it difficult to prove
+that a given monad follows those laws.  The devil's always in the
+dependently-typed details.)
 
 ::: margin-note
-Is the proposition we just wrote down valid or not?  Probably depends on some
-factors about `i` that we haven't explicitly stated in this example.  It's
-worth pausing and ponding a situation where that proposition is valid and one
-where there's a counterexample.
+Embedded proofs of satisfying algebraic laws are also part of Lean's [lawful
+variants](https://lean-lang.org/doc/reference/latest/Functors___-Monads-and--do--Notation/Laws/#LawfulMonad___mk).
 :::
-Just like how we embedded temporal logic in Lean's type theory, we could do the
-same here, too: `∀ x, {i == x} i++ {i == x+1}` is a proposition that
-quantifies in the host logic to make a statement in the embedded logic.
+{% lean "LtlFrp/Structures.lean", "monad" %}
 
-This is a very different kind of logic from LTL!  A command can be more
-structured than just a single statement like `i++`; we'll see that there are
-Hoare logic rules for loops, conditionals, variable declarations; anything you
-need, really, in a straightforward imperative programming language.  The hope
-is that if our FRP library "spans" the space of Hoare logic primitives, then we
-ought to imagine our set of FRP combinators is expressive enough to implement
-"realistic imperative programs" in.
+## A Signal is not a monad, but it's something else
 
-Remember the pop machine example from way back in the first post, where we
-implemented a monadic API to give the illusion of imperative programming?
-`getOrange.run`, starting with a fully-stocked machine, would ultimately
-dispense an orange pop, after some internal mutations: We could write the Hoare
-triple for this operation, perhaps, like:
+Is a `Signal` a monad?  Well, anything can be made a monad if you try hard
+enough, but does it make _sense_ to to make `Signal` one?
 
-```lean4
--- imaginary Hoare triple syntax for our monadic API
-{ numOrange > 0 } getOrange.run init { result := some Orange }
-```
+I can certainly write `pure` and `bind` to operate on `Signal`s:  `pure : a → m
+a` lifts a value into a context, and our `Signal` API has a function with that
+signature: that's `Signal.const :  α → Signal α`. This typechecks, of course,
+but it doesn't seem strictly interesting: this is a trivial way to inject a
+non-changing value into a monadic context, but what `Signal`s are always about
+is the opposite: at all points in time, be able to extract that time-varying
+value out of the context.
 
-We could do the same for each individual operation in `getOrange`, too:
+`bind` is also kind of unsatisfying: When we bind a function `f : (f: α →
+Signal β)` to a `s : Signal α`, we would want to map `f` over `s` to get a
+nested `Signal (Signal β)`, which we'd have to somehow flatten down into a
+`(Signal β)`: Here's one way I could imagine writing that:
 
 ::: margin-note
-Notice that the postcondition from the previous statement feeds into the
-precondition of the next statement.  We haven't talked about how we might come
-up with "the right" pre- and post-conditions, but hopefully you agree that the
-ones I've chosen are at least decent!
+You should implement `LawfulMonad` for this implementation and verify whether
+the monad laws hold here.
 :::
-```lean4
-{ numOrange > 0 }              DropCoin      { numOrange > 0 ∧ coins = 1 }
-{ numOrange > 0 ∧ coins = 1 }  DropCoin      { numOrange > 0 ∧ coins = 2 }
-{ numOrange > 0 ∧ coins = 2 }  Choose Orange { dispensed := some Orange }
-{ dispensed := some Orange}    take          { result := some Orange }
-```
+{% lean "LtlFrp/Structures.lean", "monad" %}
 
-To valdiate an execution history like this, the precondition for each action
-needs to be provably satisfied when each action is taken; symmetrically, the
-postcondition for each action is then exposed afterwards.
+This `bind` really isn't in the spirit of sequencing computation, though,
+and it isn't obvious how it's useful to a user of our FRP library. Monad
+sequencing says, "given this value, what computation should happen next?"  We
+have a function like that!  But `Signal.next` actually just unceremoniously
+shifts a Signal back one time step.  By contrast, this `bind` is still
+pointwise and only ever talks about "what happens at time `t`".
 
-## A data definition and syntax transformer for Hoare logic
+So, it kind of makes sense that we never tried to make `Signal`s monadic.  What
+would have been the point?  We don't get any additional benefit or deeper
+insights from the extra algebraic structure, and in some sense what we want is
+the opposite of what a monad gives us.
 
-We saw that signal transformers, a function of the form `(f <$$> ·)`, behave in
-the same way as a Hoare triple. Let's typedef this sort of expression:
-
-```lean4
-abbrev Hoare (P : StateProp α) (Q : StateProp β) :=
-  (□ α // P) → (□ β // Q)
-```
-
-It'd be nice to express Hoare triples "in their natural habitat", so let's
-write a quick syntax transformer to make this look like the mathematical notation:
+In this section we'll invent an "opposite day monad" algebraic structure from
+first principles and then show that this whole time, `Signal`'s API is in fact
+that structure's.  And, critically, we'll prove in Lean that its behaviour
+follows its "anti-monad" laws.
 
 ::: margin-note
-{% raw %}`⦃` is typed `\{{`, `⦄` is typed `\}}`, and `⟹`, which renders spectacularly
-poorly in my terminal, is `\==>`.{% endraw %}
+Playing the "flipping-the-arrows-around" game might feel a bit arbitrary but I
+promise there's a deep category-theoretic reason why it's a well-founded thing
+to do.
 :::
-```lean4
-infixr:35 " ⟹ " => Hoare
-syntax "⦃" ident " : " term " // " term "⦄" : term
-macro_rules
-  | `(⦃$i:ident : $ty // $p⦄) => `((fun $i : $ty => $p : StateProp $ty))
-```
+A dual of a thing is like the opposite of that thing.  So, to figure out what
+the dual of a monad might be, let's take `pure` and `bind`, and flip the
+direction of its function type arrows (even nested ones).  So, some function `α
+→ (β → γ) → δ` becomes `δ → (γ → β) → α`.
 
-### A new interpretation of `FRP.map`
+## `extract` is the dual of `pure`
 
-Let's see how we can play around with this new notation with some existing
-primitives from last time.  Here's our definition of `map`:
+To write the type of the dual of `pure : α → M α`, we reverse the one arrow in
+the function signature, yielding `a ← M a`, which is better written as `M α →
+α`. Intuitively: if `pure` injects a value into a context, `pure`'s dual
+extracts a value out of a context. So, let's name this function `extract`. 
 
-```lean4
- def RSignal.map
-   {pre: StateProp α} {post: StateProp β}
-   (f: {a: α // pre a} → {b : β // post b})
-   (s: □ α // pre)
-   : □ β // post :=
-   RSignal.collect (fun t => f (RSignal.split s t))
-```
+Because a Signal, by the LTL-FRP correspondence, is a `□`-type: it must always
+have a current value, and it's `extract` that lets us read that value out.
 
-Let's do a bit of type signature refactoring here where, instead of `s` directly
-being consumed in the function, we return a function that consumes the `s` and
-transforms it:
+Have we ever written a function that looks like that?  Certainly!  `Signal.now
+: Signal a → a` produces the signal's value at the current time step.
 
-```diff-lean4
- def RSignal.map
-   {pre: StateProp α} {post: StateProp β}
-   (f: {a: α // pre a} → {b : β // post b})
--  (s: □ α // pre)
--  : □ β // post :=
-+  : (□ α // pre) → (□ β // post) := fun s =>
-   RSignal.collect (fun t => f (RSignal.split s t))
-```
+{% lean "LtlFrp/FRP/Simple.lean", "now" %}
 
-Now, the value produced by `RSignal.map` is a `(□ α // pre) → (□ β // post)`.
-This is exactly a Hoare triple, so let's see what it looks like in that style:
-
-```diff-lean4
- def RSignal.map
-   {pre: StateProp α} {post: StateProp β}
-   (f: {a: α // pre a} → {b : β // post b})
--  : (□ α // pre)       →  (□ β // post) := fun s =>
-+  :  ⦃ a : α // pre a ⦄ ⟹ ⦃ b : β // post b ⦄ := fun s =>
-   RSignal.collect (fun t => f (RSignal.split s t))
-```
-
-The action that `map` performs on `Signal`s is now shown almost pictorially:
-what changes is the outer enclosing context -- a `Signal`'s refinement turns
-into a Hoare condition, and a function arrow turns into a Hoare command.
-Everything internal to the "enclosure syntax" stays the same.  This is exactly
-the structure-preserving transformation we'd expect from an algebraic functor,
-so it's good that we can reasonably convince ourselves that it really is one!
-
-## Functorial theorems for free
-
-In the previous section we tripped over a new view of `map` that acts on Hoare
-predicates.  Being a `Functor` in concept if not actually in type, the _functor
-laws_ must hold when we talk about `map`ping over Hoare predicates:
-
-::: tip
-```
-id <$$> sig = sig -- Functors preserve identity morphisms
-
-(h ∘ g) <$$> sig = h <$$> g <$$> sig -- Functors preserve composition of morphisms
-```
-:::
-
-This means that these two identities must have an interpretation under Hoare logic.
-
-### The identity mapping is the `skip` rule
-
-`id <$$> v = v`, in the context of the Signal functor, tells us that `id <$$>
-some_signal = some_signal`. What's the Hoare logic equivalent of a "no-op"
-command?  Well, it's a command that represents an empty statement (like a
-single `;` in C).
-
-Hoare logic implements a so-called _skip rule_ for being able to state "a
-predicate is preserved by a no-op": the Hoare triple for this rule might look
-like `{P} skip {P}`. It's always safe to insert a skip into a program, and
-doing so carries all preconditions over the skip as postcondintions.
-
-How can we express this triple in Lean?  We can write a type signature for
-`hoare_skip` in terms of its Hoare triple:
-
-```lean4
-def hoare_skip ( P : StateProp α )
-  : ⦃ a : α // P a ⦄ ⟹ ⦃ a : α // P a ⦄ := sorry -- TODO
-```
-
-Going back to the definition of `Hoare`: What's a function that consumes a `(□
-α // P)` and also produces a `(□ α // P)`?  There's a great function that takes
-any abstract `T` type and produces a `T`: that's the identity function!
-
-```lean4
-def hoare_skip ( P : StateProp α )
-  : ⦃ a : α // P a ⦄ ⟹ ⦃ a : α // P a ⦄ := id
-```
-
-This is a great sanity check that `id` has a deep connection to `hoare_skip`.
-So, it better be the case that `hoare_skip P` is the same thing as `id <$$> s`
-for any signal `s`.  And indeed it is!
-
-```lean4
-example : hoare_skip P = (id <$$> ·) := by rfl
-```
-
-## Sequencing is the composition law
-
-The other functor law relates to how functions under a functor compose: This
-tells us that mapping over the composition of two functions is the same as
-mapping first over the first function, and then mapping _again_ over the second
-one:
-
-::: tip
-```
-(h ∘ g) <$$> v = h <$$> g <$$> v
-```
-:::
-
-Working backwards, from the previous section, we want to end up with something
-that looks like "some other Hoare rule out there is equivalent to sequencing
-operations on a Signal":
-
-```lean4
-example : some_other_hoare_rule = (g <$$> f <$$> ·) := by rfl
-```
-
-Here's the sequencing rule for Hoare logic: 
+## `duplicate` is the dual of `join`
 
 ::: margin-note
-This might be the first time we've seen [Genzen
-notation](https://planetmath.org/gentzensystem), or sequent calculus, in this
-series.  This is an _inference rule_; you read this by saying "if the
-statements above the line hold, then the statement below the line holds".
-
-We can write `hoare_skip` in Genzen notation; since that rule took no
-arguments, there'd be no statements above the line.
+Of course, you should take a minute and think about how you might implement
+`bind` in terms of `join`.
 :::
-::: tip
-```
-     {P} S1 {Q}    {Q} S2 {R}
-    -------------------------- (hoare_seq)
-          {P} S1; S2 {R}
-```
-The _sequencing rule_: Starting with two Hoare triples, each with their own
-statement, and where the postcondition of the first is the precondition of the
-second, it's valid to "toss out the middle proposition" if our Hoare command
-becomes "execute the first statement, and then execute the second statement".
-:::
-
-Under Curry-Howard, an inference rule corresponds to a _function type_ whose
-arguments have types of the statements above the line, and whose return type is
-that which is below the line.  So our sequencing rule is `hoare_seq`, whose type
-is the inference rule: given a step `S1` from `P` to `Q`, and another one from
-`Q` to `R`, `hoare_seq` should let us compose those two operations and jump
-straight from `P` to `R`.
-
-```lean4
-def hoare_seq {P : StateProp α} {Q : StateProp β} {R : StateProp γ} :
-    (⦃b : β // Q b⦄ ⟹ ⦃c : γ // R c⦄) →
-    (⦃a : α // P a⦄ ⟹ ⦃b : β // Q b⦄) →
-    (⦃a : α // P a⦄ ⟹ ⦃c : γ // R c⦄) := sorry
-```
-
-This is just function composition!
-
-```diff-lean4
- def hoare_seq {P : StateProp α} {Q : StateProp β} {R : StateProp γ} :
-    (⦃b : β // Q b⦄ ⟹ ⦃c : γ // R c⦄) →
-    (⦃a : α // P a⦄ ⟹ ⦃b : β // Q b⦄) →
--   (⦃a : α // P a⦄ ⟹ ⦃c : γ // R c⦄) := sorry
-+   (⦃a : α // P a⦄ ⟹ ⦃c : γ // R c⦄) := Function.comp
-```
-
-You might have been thinking that this was going to be a repeat of part 1 where
-we sequenced state transitions monadically with `bind`.  Because FRP programs are
-free of effects to thread through the computation, we don't need the richness of
-primitive that we did for the pop machine example.
-
-## Conjunctions and conditionals
-
-Hoare logic has a bunch of other inference rules that we probably ought to look
-at - if we don't have a good mapping between a given Hoare rule and an FRP combinator,
-that probably tells us that we should figure out how to implement one.
-
-Here's the Hoare logic inference rule for conditional logic:
-
-::: tip
-```
-       {C ∧ P} S1 {Q}    {¬C ∧ P} S2 {Q}
-      ----------------------------------- (hoare_ite)
-          {P} if C then S1 else S2 {Q}
-```
-The _conditional_ rule: given two statements that share a precondition `P` and
-postcondition `Q`, but differ in that one's precondition satisfies `C` and the
-other satisfies `¬C`, an if-then-else construct dispatches on the validity of
-`C` to the appropriate statement, ensuring that `Q` holds either way.
-:::
-
-Here, our preconditions have an shared underlying `P` proposition and a `Q`
-postcondition.  What's different between them is in that one branch, some other
-`C` is true, and in the other it's false.  This rule lets us factor the `C` out
-from `P`.
-
-### A `Prop`-dependent `if-then-else` combinator
-
-Let's start building an FRP combinator for signal switching: We'll clearly need
-three propositions, `C`, `P`, and `Q`.  The combinator will produce a Hoare triple
-(which, recall, we implement as a signal transformer).  What isn't clear from
-the `Hoare` type is how `C` gets involved:
+`join` isn't strictly part of the definition of a monad, but it's certainly
+adjacent: `join` has type `M (M α) → M α` and is a "flattening" operation:
+given two nested monads, product a single one.  (You can see how this might be
+used in implementing `bind`, given that that function is sometimes called
+`flatMap`!)
 
 ::: margin-note
-The StateProp `C` is enforced to be `Decidable` so that we can evaluate it as
-if it's a boolean at runtime.
+This should remind you of the nested `Signal (Signal β)` we stumbled into in
+our half-baked `bind` implementation.
 :::
-```lean4
-def hoare_if
-  (P C : StateProp α) (Q : StateProp β) [inst : DecidablePred C]  
-  /- ... TODO: what else? -/
-  : (⦃a : α // P a⦄ ⟹ ⦃b : β // Q b⦄) := fun sig => sorry /- TODO -/
-```
+The dual of `join` would have to be typed `M α → M (M α)` by our arrow-flipping
+rule.  Here we are "un-flattening" the context by having a "context-producing
+context".
 
-Suppose the interpretation of this combinator is "at each timestep", choose
-between applying two functions depending on whether `C` holds at a given
-moment.  Let's add those two functions to the signature:
-
-::: margin-note
-`thn` and `els` could be typed differently.  In particular, imagine if they
-were `□ β // Q`s - this combinator would then let us dynamically switch between
-two signals, depending on where `C` points us.  The downside there is that we
-lose `C` being mentioned in those two signals' types, and so we lose the
-preconditions on each that we get out of the Hoare rule.
-
-You could also imagine `thn` and `els` being _signals of functions_, where at
-each timestep we get a specific `α // (P a ∧ C a) → β // Q b` function to call.
-This sort of time-varying transformation sounds super-general (and should make
-you think of `map3` or applicative functors from last time) and maybe we'll
-find use for this level of dynamism down the road.
-:::
-```diff-lean4
-def hoare_if
-  (P C : StateProp α) (Q : StateProp β) [inst : DecidablePred C]  
-+  (thn : {a : α // P a ∧ C a}   → {b : β // Q b})
-+  (els : {a : α // P a ∧ ¬ C a} → {b : β // Q b})
-  /- ... TODO: what else? -/
-  : (⦃a : α // P a⦄ ⟹ ⦃b : β // Q b⦄) := fun sig => sorry /- TODO -/
-```
-
-Let's see what the implementation for this function should look like.  We'll
-`<$$>` over a function that does as we describe: For each timestep: check the
-truthiness of `C a`, then dispatch to `thn` or `els` somehow:
-
-```diff-lean4
- def hoare_if
-   (P C : StateProp α) (Q : StateProp β) [inst : DecidablePred C]  
-   (thn : {a : α // P a ∧ C a}   → {b : β // Q b})
-   (els : {a : α // P a ∧ ¬ C a} → {b : β // Q b})
-   /- ... TODO: what else? -/
-   : (⦃a : α // P a⦄ ⟹ ⦃b : β // Q b⦄) := fun sig =>
-+    (fun ⟨val, prop⟩ => if h : C val
-+      then thn ⟨val, And.intro prop h⟩
-+      else els ⟨val, And.intro prop h⟩) <$$> sig
-```
-
-Here's `hoare_if` in action: maybe you recognise the _Syracuse function_ in
-terms of a certain conjecture that it's connected to:
+Do we have anything like a "signal-producing signal"?  Not exactly as written,
+and it's not even necessarily clear what that might mean at first glance.
 
 ```lean4
--- On even positive input, divide by two
-def syra_even : {n : Int // n > 0 ∧ n % 2 = 0} → {m : Int // m > 0} :=
-  fun ⟨n, ⟨hPos, hEven⟩⟩ => ⟨n / 2, by lia⟩
-
--- On odd positive input, multiply by three, inc, divide
-def syra_odd : {n : Int // n > 0 ∧ ¬ (n % 2 = 0)} → {m : Int // m > 0} :=
-  fun ⟨n, ⟨hPos, hOdd⟩⟩ => ⟨(3*n + 1) / 2, by lia⟩
-
--- Make the signal well-defined for all positive inputs,
--- banishing the parity check from the signal's precondition
-def syra : (□ Int // (· > 0)) → (□ Int // (· > 0)) :=
-  hoare_if (· % 2 = 0) syra_even syra_odd
-
-def positives : □ Int // (· > 0) :=
-  RSignal.collect (fun t => ⟨Int.ofNat t + 1, by lia⟩)
-
--- We can take one step for all values from [1..11)
--- [2, 1, 5, 2, 8, 3, 11, 4, 14, 5]
-#eval (List.range 10) |>.map (syra positives).val
+def sig_producing_sig (s : Signal (Signal α)) : Signal α => sorry /* TODO */
 ```
 
-That certain conjecture states that `syra`, from any starting value, will
-eventually converge onto the value `1`.   The problem is this: The final
-`#eval` expression takes a bunch of `Nat`s and steps one iteration of the
-Syracuse function for each of them.  What we actually want, though, is to feed
-the output of the `syra` signal back into itself for repeated iteration until
-we reach `1`.  This means we need to enrich our FRP library's notion of 
-control flow - good news, though, because Hoare logic has a looping primitive
-that will help us design just that.
+Luckily, because a `Signal a` is so generic a type, there's really one one
+direction we can go to produce a `Signal (Signal a)` out of one.  `a` is some
+arbitrary type, so by
+[parametricity](https://www.khoury.northeastern.edu/home/cmartens/Courses/7400-f24/readings/theorems-for-free.pdf)
+we have to leave those elements alone (what can we do to construct or transform
+an arbitrary value of an arbitrary type?)
 
-## Truth and consequences
+Remember that `Signal` is a `Time → α`, and `Time` is a concrete type: What if
+our outer `Signal` produced `Signal`s that somehow varied in time?  Take a look
+at `Signal.drop`:
 
-Something we've been tripping over is that while Dafny's really good at computing
-what follows from a proposition (or what might follow from a proposition), we
-have to do the work manually ourselves.  For instance, starting with `{X=3} X
-:= X+1 {X=4}`, I should expect to be able to weaken the postcondition to state
-`{X=3} X := X+1 {X>0}`.  Or, starting with `{X>0} Y := X*2 {Y>0}`, I should be
-able to strengthen the postcondition to state `{X=5} Y := X*2 {Y>0}`.
+{% lean "LtlFrp/FRP/Simple.lean", "drop" %}
 
-How do we formalise this in an inference rule, so we can make sure our FRP
-library captures this behaviour?  Suppose we had the beginning of a Hoare logic
-inference rule that looks like this:
+As written, this consumes an offset and a `Signal`, and skews that `Signal` by
+that amount of time.  This _is_ kind of a "signal-producing machine": given an
+input timestep and a signal, shift that signal.  But look at how the return
+type changes when we move `t` from being a parameter of `drop` to a parameter
+of the returned anonymous function:
 
-```
-          {P'} S {Q'}
-    ----------------------- (hoare_???)
-           {P} S {Q}
-```
+{% lean "LtlFrp/FRP/Simple.lean", "drop_v2" %}
 
-Clearly this isn't well-defined yet, because nothing ties `P` to `P'` or `Q` to
-`Q'`.  How should they relate?
+These two functions are identical but their interpretations are very different:
+`drop` now produces a sort of "time-varying time-varying value": at each `t`,
+produce the `Signal` shifted backwards by `t`.  So, `Signal.drop` is our
+`duplicate`.
+
+::: note
+You might wonder if `Signal.drop` is the unique conclusion we could draw from
+the type signature `Signal a → Signal (Signal a)`.  For instance, we could
+imagine writing a silly implementation of `duplicate` whose signal-of-signals
+just returns the input `Signal` at all time steps; this feels "wrong" but still
+typechecks.
+:::
+
+## Deriving the dual of `bind`
 
 ::: margin-note
-Pause and ponder how this relates to covariance and contravariance in type
-systems with subtyping.
+Let's rename `α` and `β` just so they still represent "the input type" and "the
+output type" respectively.  This _alpha conversion_ renaming is always free
+to do, so long as we're not shadowing existing type variables that might be
+"in scope".
 :::
-If we're starting with the `{P'}` precondition, `P` better "say everything that
-`P'` says".  Conversely, `Q'` better say everything that `Q` says.  This is
-just logical implication, which gives us the _consequence rule_!
+Reversing `bind: M α → (α → M β) → M β` gives us `M β → (M β → α) → M α`.
+Notice that the only difference becomes the type of the transformation function
+we pass it (the second argument).  
 
-::: tip
-```
-    P → P'    {P'} S {Q'}    Q' → Q
-   ---------------------------------- (hoare_consequence)
-               {P} S {Q}
-```
-:::
+### Comparing `bind` and "`co-bind`"'s function arguments
 
-We've already implemented a version of this rule, by way of `RSignal.weaken`,
-which was a natural operation on a signal.  Since we go from a less precise
-refinement to a more precise one, given an implication going the same way,
-`weaken` is _covariant_ in its predicate.
+`bind`'s function argument, `(α → M β)`, consumes the "unwrapped" `α` value
+from the monad and then uses it in the construction of a fresh monad.  In
+short, "value in; context out".  We can also think of a bind operationally, in
+terms of "`map` and then `join`": mapping over a monad `M a` with a `(α → M β)`
+produces a nested `M (M β)`, which we can flatten down with `join` into a final
+`M β`. So, `bind m f = join (map m f)` (or `bind f = join ∘ map f` if you're
+feeling point-free).
+
+Here, on the other side, a `(M α → β)` function consumes the context directly,
+producing a single unwrapped value that then gets rewrapped on the way back
+out.  In short, "context in, value out".  
+
+### Implementing "`cobind`" in terms of `duplicate`
+
+Okay, we have a rough idea of what the types for `cobind` mean.  How do we
+write this function down?  The key's in using `duplicate` and playing the "flip
+the arrows" game once more with our operational interpretation: 
+
+We said earlier that `bind` is "`map` composed with `join`".  Flip this around
+and substitute `join`'s dual: we're left with a guess that `cobind` is
+"`duplicate` composed with `map`". Let's see if the types work out:  
+
+Starting with a `M α`, we `duplicate` into a `M (M α)`.  We then `map` over all
+the duplicated `M a`s, and for each one, producing a single `β`.  `map` will
+then lift each `β` back up into a final `M β`.
+
+So, we could write this function as `cobind cm f = map f (duplicate cm)` - hey,
+if we flipped the order of `cm` and `f`, then we have `cobind f cm = map f
+(duplicate cm)`, which is `cobind f = map f ∘ duplicate`!  That's an extremely
+satisfying dual to `bind f = join ∘ map f`, just as we had hoped.
+
+Okay, but what does this function _mean_?  The use of `duplicate` gives us,
+like we discussed earlier, an infinite series of offset-in-time `Signal`s, each
+of which is handed to our `f` to summarize down to a single value, queryable in
+its own fresh `Signal`.
+
+For this reason we call "`cobind`" `extend`.  With `extend`, we can look at a
+local neighbourhood around each point in time, and compute a new value based on 
+that context.
+
+## Deriving the comonad laws from our one weird trick
+
+Unsurprisingly, the dual of a monad, which we just reinvented here, has a name:
+it's a `comonad`.  All right, let's bundle this up into a Lean typeclass as we
+did with `Monad` above - for the propositions about left and right identity,
+and associativity, play the "invert the arrows" game three final times:
 
 ::: margin-note
-We might also need an `Event.weaken` at some point.  You should try writing
-that on your own.
+Where we'd use `m` to speak about an arbitrary monad, we'll use `w` for an
+arbitrary comonad.  I guess because it's an upside-down `m`?
 :::
-```lean4
-def RSignal.weaken {P Q : StateProp α}
-  (h : ∀ a, P a → Q a) : 
-  (□ α // P) → □ α // Q :=
-    FRP.RSignal.map (fun ⟨val, prop⟩ => ⟨val, h val prop⟩)
-```
+{% lean "Examples/Ltl7b.lean", "comonad_v0" %}
 
-Symmetrically, we probably want a new combinator that contravariantly
-_strengthens_ a given signal's _precondition_.  
+`rid` is kind of my favourite here:  The monadic version says "sequence a pure
+lifting step into a monad `ma` and you get back the original monad".  The
+comonadic version says "extend a comonad `wa` out to infinity by just
+performing the point-read extraction and you get back the original `wa`".
 
-<TODO: postcondition???>
+What _is_ annoying though is that we call these "identity" and "associativity",
+the propositions don't actually look at all like statements about identities
+and associativity.  We might have expected the laws to look like "`<something>
+⊕ f = f`", "`f ⊕ <something> = f`", and "`f ⊕ (g ⊕ h) = (f ⊕ g) ⊕ h`", for any
+well-typed `f`, and well-chosen `<something>`s and `⊕`s.
 
-## Control flow and loop invariants
+## You could have invented the coKleisli category
 
-Hoare logic isn't limited to just simple statements like assignments and
-mutations.  In fact, arguably the most important problem in modeling imperative
-programs involves what invariants hold during control flow such as loops.  (If
-you read the Dafny posts, you'll remember how much time we spent choosing the
-right loop invariants!).
+Kleis-_what_?  Categ-_who_??  Ok never mind, let's just solve for the way to
+write these laws more tidily.
 
-The Hoare logic inference rule for a `while` loop can be built up like this:
-suppose we start with a loop like this, in the
-[Blub](https://paulgraham.com/avg.html) language:
+Our goal for this section is to be able to write `lid`, `rid`, and `assoc`
+in terms of some operator `⊕`, for which those theorems really do look like
+identity and associativity.  Our strategy is going to be this: 
 
-::: margin-note
-Example from [Software Foundations Vol 2 Ch
-3](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare2.html).  Did I
-ever tell you that I fell in love with dependent-typed programming when
-a friend nerd-sniped me to take Software Foundations Vol 1 on a very long
-[VIA rail](https://www.viarail.ca/en) ride through Atlantic Canada?  I doubt
-any author would ever read this post, but in case one ever does, thanks a lot.
-:::
-```bash
-var I, Z : Nat
-Z := 1
-I := 0
-while I < N do
-    I += 1
-    Z *= I
-done
-```
+Notice that the shape of the laws with `⊕` in the previous section don't
+actually mention a particular comonad `wa`, but only how functions in the
+`Comonad` typeclass and some function `f` interact.  This is in contrast to our
+current laws have `wa` sprinkled around on both sides of the equality.  So, not
+only will our "new and improved comonad laws" actually look like the algebraic
+properties they're supposed to express, but they'll in some sense be more
+general since by writing them without `wa` we'll be "removing a degree of
+freedom" from the propositions.
 
-The backwards-branch that returns us to the `I < N` check is exactly what
-we have to figure out how to express in FRP.
+Of course, the comonad laws actually _do_ need to talk about a `wa`, so we're
+going to banish it from our laws by partial application: if we can figure out
+how to write, say, `(f ⊕ <something>) wa = f wa`, we can drop the argument on
+both sides and leave things written in a point-free manner.
 
-## The Hoare rule for while loops
+### Sketching `⊕` with the identity laws
 
-What's always true when we enter the loop body?  Well, it better be the case
-that if we entered the loop body, the conditional `I < N` evaluated to true, so
-`I < N` would make a great precondition here.  By contrast, what's true when we
-exit the loop body?  It might be the case that we've finished the final
-execution of the loop and so the conditional no longer holds, or we're destined
-to re-enter the loop body, in which case it's still true.  So, those great
-preconditions would make very poor postconditions.
+Since `rid` is my favourite of the two identity laws, let's start with seeing
+how we can banish `wa` from `extend wa extract = wa`.  If this could be
+slightly rearranged to `<something> wa = wa`, then we could "cancel `wa` on
+both sides", so we'd be left with `<something> = id`.  Problem is, of course,
+`wa` is in the middle of a larger expression, and while function application
+has many properties commutativity isn't one of them.
 
-So, in principle, the triple `{ b } loop_body { b ∨ ¬b }` encapsulates the
-logical obligations of the while loop; in the above example, we'd have `{ I < N
-} I += 1; Z *= I { true }`.  However, we probably also want to be able to state
-something about `Z`; that variable is modified in the loop body but isn't
-present in the loop's conditional expression.
+What we _could_ do, though, is implement some new `extend'` function that simply
+flips its two input arguments: Then, we'd truly have `extend' extract wa = wa`
+and we'd be well on our way.
 
-What's a general statement about `Z` that holds zero, one, two, any number of
-times through the loop?  Well, in this case, `Z = fact(I)` holds before and
-after the loop body.  That's our _loop invariant_, so our triple would be `{ Z
-= fact(I) ∧ I < N } I += 1; Z *= I { Z = fact(I) }`.  If this feels like
-consecution from our discussion about safety properties, well, it is! (We can
-say more: if we have consecution we probably also need initiation. That's
-saying that the loop invariant holds before the loop ever starts.) 
+{% lean "Examples/Ltl7b.lean", "extend'" %}
 
-A triple that generalises this, for some statement `S`, some conditional
-expression `b`, and loop invariant `P`, is `{P ∧ b} S {P}`.
+OK, cool!  Written in this form, `rid: extend' extract wa = wa` is our new
+right identity; we're now free to drop `wa` on both sides, which leaves us
+as `extend' extract = id`.  That in itself is a neat property.
 
-Zooming out: when we reach the `while` keyword, our loop invariant `P` has to
-hold (because, remember, it holds no matter how many times we enter the loop,
-even if that number of times is zero).  Similarly, when we reach the `done`
-keyword, `P` still has to hold (because it held on our final pass through the
-loop body).  We also know that we hit `done` because we exited the loop, and we
-know we exited the loop because our loop's conditional evaluated to false; so,
-we'd expect `¬b` to hold at that point.  A triple that encapsulates this is
-`{P} while b do S done {P ∧ ¬b}`.
+Here's one last thing we can do: compose both sides with a given `f`: now we
+have `f ∘ extend' extract = f ∘ id`.  This is exactly the shape we are after!  We
+started wanting `f ⊕ <something> = f` and now we've got something shaped just
+like that.
 
-So, when we put all these facts together, for some loop invariant `P` and
-conditional expression `b`, our Hoare logic inference rule for while loops
-is:
+What about `lid`?  Looking back at the original statement, `extract (extend' f
+wa) = f wa`, we can see `wa` is the final position on both sides of the
+equality already; That's almost the form we want!  We just need to rebalance
+the parentheses a bit.  Let's rewrite this quickly to `(extract ∘ extend' f) wa
+= f wa`, and now we can peel off the `wa` on both sides: `extract ∘ extend' f =
+f` is what we're left with!
 
-::: tip
-```
-                  {P ∧ b} S {P}
-      ----------------------------------- (hoare_while)
-          {P} while b do S done {P ∧ ¬b}
-```
-The _while_ rule: Given a statement where `b` is known to hold before but may
-or may not weaken `b` out in the postcondition, `hoare_while` repeatedly
-invokes that statement until `b` ceases to hold.
-:::
-
-## Mapping `hoare_while` back to FRP
-
-Okay, how do we take this inference rule and map it to something we can use to
-transform an FRP program with?  Our other translations of Hoare inference rules
-are shaped like "`(□ α // P) → (□ α // P)`", so we might expect a function that
-consumes some sort of signal and produces some other sort of signal.
-
-Reading off the conclusion of the inference rule, we might want to build a
-combinator that looks something like: "we need to produce a `Signal // P ∧ ¬b`
-given an input signal, a P and a b":
+So, what can we say about how to choose our binary operator `⊕`?
 
 ```lean4
-def RSignal.while
-  (P b : StateProp a) -- P, our loop invariant; b, our loop check
-  (s : □ α // P)      -- our source of input values to poll
-  : □ α // P ∧ ¬b := sorry
+from lid:  extract ∘ extend' f       = f
+           extract ⊕         f       = f
+
+from rid:  f       ∘ extend' extract = f
+           f       ⊕         extract = f
 ```
 
-A Signal's the wrong thing to return, though, since we don't _always_ end up
-with a value such that `P a ∧ ¬b a` hold.  Our goal is to build an FRP
-primitive that shows from any number of loop iterations, say, `i`, will
-eventually converge onto `n`.  "Eventually" should make us think of LTL's `◇`,
-and LTL's `◇` should make us think of FRP's `◇` - that is, `FRP.Event`!
+We've done it!  The implementation of `⊕` must be `fun f g => f ∘ extend' g`,
+and just like how `id` is the neutral element for composition, `extract` is the
+neutral element for `⊕`.  
 
-So, our prototype should produce an Event that raises a value upon loop
-termination!
+::: margin-warning
+It would have been a mistake to write this as `⊕ : (w α → β) → (w α → β)`
+because each argument's `α` and `β` are _different type variables_, so we have
+to make sure they have globally-unique names.  Ask me how many times I got this
+wrong in early drafts of this post!
+:::
+It also has an interesting type: The two functions `f` and `g`, and the
+operator's return type are all shaped like the context-aware function signature
+`(w ? → ?)`, of course.  So, we can type the arguments as generally as
+possible: `⊕ : (w α → β) → (w γ → δ) → (w ε → ζ)`.
 
-```diff-lean4
-  def RSignal.while
-    (P b : StateProp a) -- P, our loop invariant; b, our loop check
-    (s : □ α // P)      -- our source of input values to poll
--   : □ α // P ∧ ¬b := sorry
-+   : ◇ {a : α // P ∧ ¬b} := sorry
+Next, `extend' g` produces a function `w γ → w δ`, which you can see by
+partially applying `extend`'s _second_ argument.  So what about the whole final
+expression `f ∘ extend' g`?  `f : (w α → β)` on the left side of the composition,
+`extend' g : w γ → w δ` on the right, finally producing a `(w ε → ζ)`: 
+
+```
+    f        ∘      extend' g  -> (w ε → ζ)
+(w α → β)    ∘     (w γ → w δ) -> (w ε → ζ)
 ```
 
-Having an Event mechanism to notify the larger FRP graph when a loop terminates
-would be broadly useful, and composes nicely into a larger FRP program.
+For function composition to typecheck, the return type of the first function
+argument must be the input type of the second, and the return type is entirely
+defined by the input arguments' types. 
 
-This is a great v0: the input signal can come from `FRP.scan`,
-`FRP.accumulate`, or any other Signal primitive, or a network of composed
-signals.  This combinator simply says, "watch this refined signal until the
-guard ceases to hold, and then emit the first exit state".
+So this lets us solve for a bunch of shared type variables: `β`, the inner
+function argument, is actually `w γ`; `ε` is `α`, and `ζ` is `δ`!
 
-### loop termination and an `Event` to raise on loop exits
+```
+    f        ∘      extend' g  -> (w ε → ζ)
+(w α → β)    ∘     (w γ → w δ) -> (w ε → ζ)
+   ^   ^---β = w γ----^     ^--ζ = δ-^---^
+    \-------------- ε = α ----------/
+```
+
+So, what our type appears to be is `⊕ : (w α → γ) → (w γ → δ) → (w α → δ)`.
+With a bit of type variable renaming and argument rearranging, we can write it
+down:
+
+{% lean "Examples/Ltl7b.lean", "coKleisli_v0" %}
+
+After all that, the type tells us what might
+have been hard to read from the function body: it lets us _compose_ two
+comonadic "context-to-value" functions.
 
 ::: margin-note
-Not thinking about it might be problematic in the event of a loop variable
-overflow!
+We took the long way around but I love that with a bit of diligence and faith
+we really can reconstruct some important structures.
 :::
-Any programmer's written a "`i = 0; while i < n: ... ; i++`"-shaped loop so
-many times that we probably don't even think about the possibility of infinite
-loops.  For more complicated control flow, though, we might have to.  And,
-no matter whether simple or complicated, in order to construct a proper Event,
-that truly encapsulates the inevitability of an eventual LTL proposition, we
-have to have a proof of loop termination.
+This whole time, we've been manipulating "comonad-consuming, value-producing"
+functions shaped like `(w α → β)`.  The proper name for this kind of function
+is a [CoKleisli
+arrow](https://hackage.haskell.org/package/comonad-3.1/docs/Control-Comonad.html#t:Cokleisli) (and, looking at its equivalent for `Monad`, you might be able
+to guess what kind of function a "Kleisli arrow" might be).  What we've done is
+built a way to _compose_ coKleisli arrows, from first principles.  (By
+convention, we will start using `=<=` as our operator.)
 
-In order to construct that Event we need a proof that the Event will actually
-fire; that's exactly our loop termination condition!
+### What does a coKleisli arrow mean for `Signal`?
 
-```diff-lean4
-  def RSignal.while
-    (P b : StateProp a)           -- P, our loop invariant; b, our loop check
-    (s : □ α // P)                -- our source of input values to poll
-+   (hTerm : ∃ t, ¬ b (s.val t))  -- Proof that we eventually exit the loop
-    : □ α // P ∧ ¬b := sorry
-    : ◇ {a : α // P ∧ ¬b} := sorry
+For `Signal`, a coKleisli arrow has type `Signal α → β`.  This function is a
+_signal observer_: it can inspect a `Signal` (possibly at more than its current
+value), and "summarize" those `α` values into a single `β`.
+
+Under the hood: `extend' f : Signal α → Signal β` produces a way to produce
+that summarized `β` value at every time step.  Now, another observer `g :
+Signal β → γ` can observe _that_ resulting signal, and create its own
+"summary".
+
+## Proving that our coKleisli-oriented formulation is correct
+
+Secret admission time: I was a terrible math student in grade school, and
+the fear that I may have made a mistake in the past 300 lines of text weights
+heavily on me.  This is partially why I love programming in Lean so much: it
+helps me check my thinking.
+
+And if our thinking is correct, we should be able to prove that our original
+laws, without `=<=`, are identical to the ones with `=<=`.  Those would be
+three theorems, each stating equivalence between the old and new laws, to
+prove, and then we can consider ourselves secure.
+
+Here're the equivalences we used in the previous section:
+
+::: margin-warning
+Notice that we explicitly quantify over `wa` _only_ in the right-hand side of
+the `<->`. By contrast, `f` is defined at the top-level.  Remember how we
+motivated the coKleisli arrow in the first place: we wanted to banish any
+mention of `wa`!
+:::
+```lean4
+theorem lid_equiv [Comonad w] (f : w α → β):
+  (extract =<= f = f)
+    ↔
+  (∀ wa : w α, extract (extend wa f) = f wa) := by sorry
+
+theorem rid_equiv [Comonad w] (f : w α → β) :
+  (f =<= extract = f)
+    ↔
+  (∀ wa : w α, extend wa extract = wa) := by sorry
 ```
-
-Let's now see how we can implement the body of this combinator.
-
-## A declarative implementation of `fact`'s main loop
-
-Before trying to design a general FRP combinator, let's see how we'd write this
-back when we introduced signals in part 3.  I imagine we'd have a signal for
-each state variable, and an "environment" variable that bundles them both up:
 
 ::: margin-note
-In general, we might want `fact_env` to be expressed as a map-like structure
-over "all the state variables currently in scope", which, if you've ever
-implemented a compiler or interpreter, you know is called the _environment_.
-For now, though, just keeping a tuple of values straight is enough for us.
+Full associativity proof for Patreon subscribers?  Would you subscribe to a
+Lean programming Patreon??  Should I port this blog to Substack and turn on
+payments??? Let me know.
 :::
-```lean4
-def i : □ Nat := FRP.scan (· + 1) 0
-def z : □ Nat := (·.factorial) <$> i
-```
-
-Here, implicitly, each tick of the clock corresponds to a loop iteration.
-(Later on in a future post, we'll probably have to somehow loosen this
-requirement).
-
-The nice thing about this formulation is that proving the loop invariant `z =
-i!` is trivial:
+The third proof would be about associativity.  I'll admit, though, that proving
+associativity is actually pretty gnarly, so instead I'll subtitute the
+so-called _fusion law_, which says that two successive operations can be
+combined into one.  You could make use of the fusion law as a lemma in the
+proper associativity proof if you were so inclined.
 
 ```lean4
-theorem fact_loop_invariant : 
-  ∀ t, (fact_env t).2 = (fact_env t).1.factorial := by
-  intro t; rfl
+theorem fusion [Comonad w]
+    (f : w α → β)
+    (g : w β → γ)
+  : extend' g ∘ extend' f = extend' (g =<= f) := by sorry
 ```
 
-This means we can compose `i`, `z`, and `fact_loop_invariant` to produce
-a signal whose safety property is the factorial loop's invariant:
+## Proving that (non-refined) `Signals` are comonads
 
+OK, Let's instantiate `FRP.Signal` (that is, our non-dependent `Signal`) as a
+`Comonad`.  We'll begin with the function implementations: `extract` is just
+literally `now`, and we can define `extend` in terms of `drop`, which is our
+`duplicate`:
+
+```lean4
+instance : Comonad Signal where
+  extract := now
+  extend cm f := f <$> (drop cm)
+
+Fields missing: `lid`, `rid`, `assoc`
 ```
-def fact_loop : □ (Nat × Nat) // (fun ⟨i, z⟩ => z = i.factorial) :=
-  let s : □ (Nat × Nat) := Prod.mk <$> i <*> z
-  FRP.RSignal.collect (fun t => ⟨s t, fact_loop_invariant t⟩)
-
-#eval (fact_loop.val 5) -- (5, 120)
-```
-
-Clearly, though, `fact_loop` being a signal means it will just keep counting up
-indefinitely, no matter what the caller's intentions were, so there's no way to
-constrain execution for just `n` steps; proving `i < n` is going to be
-impossible. What we _could_ do, though, is let these signals tick forever but
-raise an `Event` when `i < n` ceases to be true.
-
-Let's write such a combinator on `Event`s: it'll consume a refined signal and
-some additional `raise` property, and a proof that at some point `raise` holds;
-we'll get back an Event that raises under that condition.
 
 ::: margin-note
-Note that `hTerm` says that _there exists_ some timestep but nothing about
-which `t`, if there are multiple ones.  We might want `hTerm` to, later on,
-reason about the specific `t` which first raises the event.
+While I endeavour to write all these posts on my own, I admit that an LLM is a
+great way to have a fuzzy search engine for the Lean documentation.
 :::
+Three annoying gotchas about discharging `lid`, `rid`, and `assoc`, that I
+admit took me forever to figure out, all involving function application inside
+the proof goal:
+
+### left identity proof: `simp` may not match partial applications
+
+The left identity, as you recall, says `extract (extend wa f) = f wa`. Here's
+the proof state for left identity after we `intro` all our definitions:
+
 ```lean4
-def Event.when
-  {P : StateProp α}
-  (raise : StateProp α) [DecidablePred raise]
-  (sig : □ α // P)
-  (hTerm : ∃ t, raise (sig.val t))
-  : ◇ {a : α // P a ∧ raise a} :=
-    let f := sorry
-    have live : FRP.fires f := by sorry
-    { f, live }
+  lid := by intro α sig β f;
+
+1 goal
+α : Type
+sig : Signal α
+β : Type
+f : Signal α → β
+⊢ now (f <$> drop sig) = f sig
 ```
 
-`Event.when` is a bridge between modalities: it consumes a `□` and
-produces a `◇`. This isn't the first time we've seen such a function:
-`accumulate` went the other way, consuming a `◇` and producing a `□`!
+Clearly the thing to do is unfold some definitions (`now`, `drop`, `<$>`) to
+get to a point where we can simplify our proof.  If we `unfold drop` as the
+next tactic, the goal makes progress: the call to `drop sig` gets replaced
+with the function definition, just as we'd expect.
 
-The event's `f`, if you recall, is going to be a function that optionally
-produces an `α // P a ∧ raise a`, dependent on whether `raise` is true.
-Straightforward enough, since this is a pointwise transformation on the input
-signal.
+```lean4-diff
+- lid := by intro α sig β f; 
++ lid := by intro α sig β f; unfold drop
 
-```diff-lean4
-  def Event.when
-    {P : StateProp α}
-    (raise : StateProp α) [DecidablePred raise]
-    (sig : □ α // P)
-    (hTerm : ∃ t, raise (sig.val t))
-    : ◇ {a : α // P a ∧ raise a} :=
-+     let toOpt : {a : α // P a} → Option {a : α // P a ∧ raise a} :=
-+       fun ⟨a, hp⟩ => if h : raise a then some ⟨a, And.intro hp h⟩ else none
-+     let f : □ (Option {a : α // P a ∧ raise a}) := toOpt <$> sig
-      have live : FRP.fires f := by sorry
-      { f, live }
+ 1 goal
+ α : Type
+ sig : Signal α
+ β : Type
+ f : Signal α → β
+- ⊢ now (f <$> drop sig) = f sig
++ ⊢ now (f <$> fun n n' => sig (n + n')) = f sig
 ```
 
-The liveness proof, which we need for an Event to truly encapsulate an
-`LTL.eventually` proposition, falls out from the supplied `hTerm` prop,
-which is our proof of loop termination.  We'll start by unfolding the
-definition of `FRP.fires`:
+For definition unfolding we've been using `unfold foo` and `simp [foo]`
+interchangeably. `unfold drop` performs _delta conversion_ on the `drop`
+identifier, replacing `drop sig` with `(fun s => fun n n' => s (n + n')) sig`
+wherever the identifier appears.  Then, beta reduction can proceed naturally,
+producing `fun n n' => sig (n + n')` as we see in the goal.
 
-```diff-lean4
-  def Event.when
-    {P : StateProp α}
-    (raise : StateProp α) [DecidablePred raise]
-    (sig : □ α // P)
-    (hTerm : ∃ t, raise (sig.val t))
-    : ◇ {a : α // P a ∧ raise a} :=
-      let toOpt : {a : α // P a} → Option {a : α // P a ∧ raise a} :=
-        fun ⟨a, hp⟩ => if h : raise a then some ⟨a, And.intro hp h⟩ else none
-      let f : □ (Option {a : α // P a ∧ raise a}) := toOpt <$> sig
-      have live : FRP.fires f := by
-+       unfold FRP.fires
-      { f, live }
+But, `simp [drop]` yields a `'simp' made no progress` error and the goal
+remains unchanged.  My mental model was that `simp [drop]` was sugar for
+`unfold drop; simp`, but clearly not.  
 
-  1 goal
-  hTerm : ∃ t, raise (sig.val t)
-  toOpt : { a // P a } → Option { a // P a ∧ raise a } := 
-    | ⟨a, hp⟩ => if h : raise a then some ⟨a, ⋯⟩ else none
-  f : FRP.Signal (Option { a // P a ∧ raise a }) := toOpt <$> RSignal.split sig
-  ⊢ ∃ t, (f t).isSome = true
+::: margin-note
+Since you can think of `simp` as holding a set of possible simplifications, the
+order that one lists the additional steps within the brackets doesn't in fact
+matter.
+:::
+What it _actually_ does is add `drop s n n' = s (n + n')` as a possible
+simplification step, which the tactic will use internally to try and pare down
+the goal.  But, we're only partially-evaluating `drop sig`, so the rewrite
+fails without concrete `n` and `n'` arguments, and so `simp` leaves us stuck.
+
+So, here's my complete implementation of the `lid` proof, which uses `unfold`
+for `drop` but `simp` elsewhere, and concludes with simplifying a `0 + n`
+subexpression:
+
+```lean4
+  lid := by intro α sig β f; unfold drop; simp [now, Functor.map, Nat.zero_add]
 ```
 
-Next, we'll do some straightforward unfolding until our goal is expressed
-in terms of `raise` and not the encapsulating `Option`:
+### right identity proof: point-free equality proofs need `funext`
 
-```diff-lean4
-  def Event.when
-    {P : StateProp α}
-    (raise : StateProp α) [DecidablePred raise]
-    (sig : □ α // P)
-    (hTerm : ∃ t, raise (sig.val t))
-    : ◇ {a : α // P a ∧ raise a} :=
-      let toOpt : {a : α // P a} → Option {a : α // P a ∧ raise a} :=
-        fun ⟨a, hp⟩ => if h : raise a then some ⟨a, And.intro hp h⟩ else none
-      let f : □ (Option {a : α // P a ∧ raise a}) := toOpt <$> sig
-      have live : FRP.fires f := by
-        unfold FRP.fires
-+       simp [toOpt, f, Functor.map, RSignal.split]
-      { f, live }
+Okay, what about the _right identity_?  We are meant to prove `now <$> drop sig
+= sig`.  Since `sig` is a `Signal`, which is implemented in terms of a
+function, we musn't forget to use _functional extensionality_ in order to turn
+a "prove functions equal" proof into a "for all inputs to the functions, their
+outputs are equal" one.
 
-  1 goal
-  hTerm : ∃ t, raise (sig.val t)
-  toOpt : { a // P a } → Option { a // P a ∧ raise a } := 
-    | ⟨a, hp⟩ => if h : raise a then some ⟨a, ⋯⟩ else none
-  f : FRP.Signal (Option { a // P a ∧ raise a }) := toOpt <$> RSignal.split sig
-- ⊢ ∃ t, (f t).isSome = true
-+ ⊢ ∃ t, raise (sig.val t)
+So, so far we have:
+
+```lean4
+  rid := by intros α sig; funext t
+
+1 goal
+α : Type
+sig : Signal α
+t : Time
+⊢ (now <$> drop sig) t = sig t
 ```
 
-The goal is now exactly `hTerm`.
+As before, we have a partial evaluation of `drop` in the goal, so at a first
+glance one might think we would be stuck in the same way as before.  However!
+Take a look at some intermediary simplifications:
 
-```diff-lean4
-  def Event.when
-    {P : StateProp α}
-    (raise : StateProp α) [DecidablePred raise]
-    (sig : □ α // P)
-    (hTerm : ∃ t, raise (sig.val t))
-    : ◇ {a : α // P a ∧ raise a} :=
-      let toOpt : {a : α // P a} → Option {a : α // P a ∧ raise a} :=
-        fun ⟨a, hp⟩ => if h : raise a then some ⟨a, And.intro hp h⟩ else none
-      let f : □ (Option {a : α // P a ∧ raise a}) := toOpt <$> sig
-      have live : FRP.fires f := by
-        unfold FRP.fires
-        simp [toOpt, f, Functor.map, RSignal.split]
-+       exact hTerm
-      { f, live }
+* If we simplify away the `<$>`, `(now <$> drop sig) t` becomes `now (drop sig t)`;
+* If we simplify `now`, `now, (drop sig t)` becomes `drop sig t 0`.
 
-0 goals
-Goals accomplished!
+This proof can simplify down to a call to `drop` that _isn't_ a partial application!
+So, if we simplify `drop`, we're left with `sig (t + 0) = sig t`, which a another
+theorem about the `Nat`s will discharge.
+
+```lean4
+  rid := by intros α sig; funext t; simp [now, Functor.map, drop, Nat.add_zero]
 ```
 
-This seems like, broadly, a useful combinator, and we can use it to
-implement `RSignal.while`:
+### associativity proof: `rw` pattern matching doesn't work on bound variables
 
-```diff-lean4
-  def RSignal.while
-    (P b : StateProp α)           -- P, our loop invariant; b, our loop check
-    [inst : DecidablePred b]
-    (s : □ α // P)                -- our source of input values to poll
-    (hTerm : ∃ t, ¬ b (s.val t))  -- Proof that we eventually exit the loop
-+   : ◇ {a : α // P a ∧ ¬b a} := Event.when P (¬b ·) s hTerm
-```
+Okay, the final one: `extend (extend wa f) g = extend wa (fun wa' => g (extend
+wa' f))`.  
+
+* To use the `rw` tactic, which consumes an equality theorem and rewrites one
+side of the equation with another, all variables in the rewrite need to be _free_
+and not bound as function arguments.
+
+## Bridging refinements with indexed (co-)monads
+
+Let's put aside `Functor` for the moment and think about monadic stateful
+programs, like we did at the start of the series.  Here's how I might implement
+a plain old monad typeclass:
+
+To make a valid instance of this `Monad`, we need to supply the implementations
+of `pure` and `bind`, as well as proofs that the monad laws hold.  Here's how
+we might do this for a datatype that looks an awfully lot like `Maybe a`:
+
+{% lean "LtlFrp/Structures.lean", "monad_ex" %}
+
+Monads are all about encoding a piece of computation, just like our signal
+transformers that we defined in terms of `<$$>`, so when it comes to what
+_indices_ we might expect an indexed Monad to have, well, a natural choice
+might be to have two: one for the `pre`condition that must hold before the
+computation takes place, and the `post`condition for what must hold afterwards.
+
