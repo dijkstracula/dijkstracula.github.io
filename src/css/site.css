@@ -491,6 +491,39 @@ main.columns h2 {
 }
 main.columns p { font-size: 1.05rem; line-height: 1.55; }
 
+/* /blog: post list as main column, series in a right sidebar.
+   Narrow screens stack intro → series → posts. */
+main.columns.blog-index {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "intro" "side" "posts";
+}
+.blog-index .blog-intro   { grid-area: intro; }
+.blog-index .blog-posts   { grid-area: posts; }
+.blog-index .blog-sidebar { grid-area: side; }
+
+@media (min-width: 960px) {
+  main.columns.blog-index {
+    max-width: 1060px;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "intro side" "posts side";
+    column-gap: 3rem;
+  }
+  .blog-index .blog-sidebar {
+    align-self: start;
+    position: sticky;
+    top: 1.5rem;
+    max-height: calc(100vh - 3rem);
+    overflow-y: auto;
+    padding-left: 1.5rem;
+    border-left: 1px solid var(--rule);
+  }
+  .blog-index .blog-sidebar h2 { margin-top: 0.4rem; }
+  .blog-index .blog-sidebar .series-list > li > strong { font-size: 0.98rem; }
+  .blog-index .blog-sidebar .series-list ul { font-size: 0.9rem; padding-left: 1.1rem; }
+}
+
 /* Series listing on /blog */
 .series-list {
   list-style: none;
