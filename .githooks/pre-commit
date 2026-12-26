@@ -16,3 +16,20 @@ if git -C "$sub" rev-parse --git-dir >/dev/null 2>&1; then
     exit 1
   fi
 fi
+
+# Render the staged site in production mode. --serve tolerates missing Lean
+# anchors, and local submodule edits can hide errors in the recorded pin.
+set -eu
+preview=$(mktemp -d "${TMPDIR:-/tmp}/blog-precommit.XXXXXXXX")
+trap 'rm -rf "$preview"' EXIT
+git checkout-index --all --prefix="$preview/"
+ln -s "$PWD/node_modules" "$preview/node_modules"
+
+pin=$(git rev-parse ":$sub")
+(
+  unset $(git rev-parse --local-env-vars)
+  git -C "$sub" archive --format=tar -o "$preview/lean.tar" "$pin"
+)
+tar -xf "$preview/lean.tar" -C "$preview/$sub"
+cd "$preview"
+./node_modules/.bin/eleventy --quiet
