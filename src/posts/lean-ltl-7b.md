@@ -103,7 +103,7 @@ difference of a `Signal Float` (say, a temperature sensor from
 [before](/posts/lean-ltl-4)) stays within some threshold. This requires
 speaking not just about the current value, but also its subsequent one. 
 
-# {% lean "Examples/Ltl7.lean", "next-change-is-small" %}
+{# TODO: {% lean "Examples/Ltl7.lean", "next-change-is-small" %} #}
 
 (This might be useful in our temperature sensor example from a few posts ago:
 maybe those sensors are part of an ice machine that makes clear ice for
@@ -165,7 +165,7 @@ The cooling rate varies, but we can prove that every change is at most one degre
 bundle the sensor with that proof to produce our first `RSignal` indexed by a
 general `TraceProp`:
 
-{% lean "Examples/Ltl7.lean", "safe-temperature" %}
+{# TODO: {% lean "Examples/Ltl7.lean", "safe-temperature" %} #}
 
 The arithmetic proof is a little noisier than the property itself: we check
 the eight cooling steps and the remaining constant tail, letting
