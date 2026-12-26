@@ -1,6 +1,6 @@
 ---
 layout: post.njk
-title: "FRP in Lean: Hoare Logic and loops"
+title: "FRP in Lean: Hoare Logic"
 date: 2026-07-10
 tags: [post, lean, reactive-programming, frp, hoare-logic]
 excerpt: "New program logic just dropped!"

@@ -255,10 +255,17 @@ module.exports = function(eleventyConfig) {
   // `{% lean "Examples/Ltl6.lean", "prng" %}` — inline a region of the CI-verified
   // Lean sources (the vendor/lean-ltl-frp submodule) as a highlighted block, so listings
   // can't drift from what actually compiles. Omit the anchor to inline a whole file.
-  // Fails the build loudly if the submodule checkout or the named anchor is missing.
+  // Normal builds fail on missing anchors; local previews show a placeholder.
   eleventyConfig.addShortcode("lean", (file, anchor, lang = "lean4") => {
     const src = fs.readFileSync(path.join(LEAN_ROOT, file), "utf8");
-    const code = anchor ? extractLeanAnchor(src, anchor) : src.trim();
+    let code;
+    try {
+      code = anchor ? extractLeanAnchor(src, anchor) : src.trim();
+    } catch (error) {
+      if (!process.argv.includes("--serve")) throw error;
+      console.warn(`[lean preview] ${file}: ${error.message}`);
+      code = `-- Missing listing: ${file} / ${anchor}`;
+    }
     return `\n\`\`\`${lang}\n${code}\n\`\`\`\n`;
   });
 

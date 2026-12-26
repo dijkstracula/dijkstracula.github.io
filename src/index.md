@@ -2,8 +2,7 @@
 layout: home.njk
 ---
 
-I'm a staff software engineer at [Semgrep](https://semgrep.dev/), where I work
-on static analysis for code security. In the distant past, I scaled low-level
+I'm a staff software engineer at [Turbopuffer](https://www.turbopuffer.com/), In the distant past, I scaled low-level
 systems and infrastructure at some companies you've heard of.
 
 On this site, I write about low-level and concurrent systems, formal methods
