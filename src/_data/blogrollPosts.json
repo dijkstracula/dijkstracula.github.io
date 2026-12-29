@@ -1,5 +1,215 @@
 [
   {
+    "title": "What I read, wrote, saw, and thought in 2026",
+    "url": "https://cecilycarver.substack.com/p/what-i-read-wrote-saw-and-thought",
+    "date": "2026-12-26T05:05:06.000Z",
+    "source": "The Amateur"
+  },
+  {
+    "title": "The jalopy developer",
+    "url": "https://www.allthingsdistributed.com/2026/12/the-jalopy-developer.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-12-17T14:00:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "puzzle of reduction cycles",
+    "url": "https://okmij.org/ftp/Computation/lambda-calc.html#reduction-puzzle",
+    "date": "2026-12-12T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "Correct Software II: What Went Wrong",
+    "url": "http://brooker.co.za/blog/2026/12/08/incorrectness.html",
+    "date": "2026-12-08T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "Continuous reinvention: Volumes that fit",
+    "url": "https://www.allthingsdistributed.com/2026/12/continuous-reinvention-volumes-that-fit.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-12-03T14:00:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "The story of 14 re:Invent t-shirts",
+    "url": "https://www.allthingsdistributed.com/2026/11/the-story-of-14-reinvent-t-shirts.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-11-30T17:30:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "Building Correct Systems Software",
+    "url": "http://brooker.co.za/blog/2026/11/30/correctness.html",
+    "date": "2026-11-30T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "Tech predictions for 2027 and beyond",
+    "url": "https://www.allthingsdistributed.com/2026/11/tech-predictions-for-2027-and-beyond.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-11-24T13:30:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "Traffic mix matters",
+    "url": "http://brooker.co.za/blog/2026/11/18/workload-mix.html",
+    "date": "2026-11-18T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "What does it mean to understand what we built?",
+    "url": "http://brooker.co.za/blog/2026/11/16/understanding.html",
+    "date": "2026-11-16T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "Talks: Please Implement A Quorum Database",
+    "url": "https://transactional.blog/talk/please-implement-a-quorum-database.html",
+    "date": "2026-11-15T00:00:00.000Z",
+    "source": "transactional.blog"
+  },
+  {
+    "title": "AWS Emulator and the engineer's job when agents write the code",
+    "url": "https://www.allthingsdistributed.com/2026/11/aws-emulator-and-the-engineers-job-when-agents-write-the-code.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-11-11T14:30:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "Compilers: Incrementally and Extensibly",
+    "url": "https://okmij.org/ftp/tagless-final/Compiler/index.html",
+    "date": "2026-11-02T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "Animations for System Builders: Metastability and Lost Writes",
+    "url": "http://brooker.co.za/blog/2026/10/23/animations.html",
+    "date": "2026-10-23T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "MLIR Part 14 - GPT-2 on the GPU",
+    "url": "https://www.stephendiehl.com/posts/mlir_gpu_target/",
+    "date": "2026-10-11T08:00:00.000Z",
+    "source": "Stephen Diehl's blog"
+  },
+  {
+    "title": "We Live in the Dependently Typed Future Now",
+    "url": "https://www.stephendiehl.com/posts/dependently_typed_future/",
+    "date": "2026-10-08T08:00:00.000Z",
+    "source": "Stephen Diehl's blog"
+  },
+  {
+    "title": "Linear Recurrences",
+    "url": "https://okmij.org/ftp/Algorithms/map-monoid-reduce.html#lin-rec",
+    "date": "2026-10-07T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "Strands Decider: Why Not an Encoder?",
+    "url": "http://brooker.co.za/blog/2026/10/04/encoders.html",
+    "date": "2026-10-04T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "Small Decisions: Engineering a Leading Model",
+    "url": "http://brooker.co.za/blog/2026/09/28/engineering-system-one.html",
+    "date": "2026-09-28T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "No, Transformers Won't End the Human Race lol",
+    "url": "https://www.stephendiehl.com/posts/transformers_wont_end_human_race/",
+    "date": "2026-09-24T08:00:00.000Z",
+    "source": "Stephen Diehl's blog"
+  },
+  {
+    "title": "Walking the Stevenson Trail",
+    "url": "https://cecilycarver.substack.com/p/walking-the-stevenson-trail",
+    "date": "2026-09-17T05:40:37.000Z",
+    "source": "The Amateur"
+  },
+  {
+    "title": "The oldest architecture in computing",
+    "url": "https://www.allthingsdistributed.com/2026/09/the-oldest-architecture-in-computing.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-09-08T14:00:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "Parallel Fun with Monoids and Map-Reduce,",
+    "url": "https://okmij.org/ftp/Algorithms/map-monoid-reduce.html",
+    "date": "2026-09-08T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "The Internet Is Kind of a Predatory Cesspit Now",
+    "url": "https://www.stephendiehl.com/posts/internet_predatory_cesspit/",
+    "date": "2026-08-29T08:00:00.000Z",
+    "source": "Stephen Diehl's blog"
+  },
+  {
+    "title": "DuckDB and the changing physics of analytics",
+    "url": "https://www.allthingsdistributed.com/2026/08/duckdb-and-the-changing-physics-of-analytics.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-08-26T14:00:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "In Craft We Trust: Shipping Critical Services as We Stop Writing Code",
+    "url": "https://yaoyue.org/talks/craft/",
+    "date": "2026-08-26T00:00:00.000Z",
+    "source": "Yao Yue's site"
+  },
+  {
+    "title": "My favorite fiction by decade, 1800-2000",
+    "url": "https://cecilycarver.substack.com/p/my-favorite-fiction-by-decade-1800",
+    "date": "2026-08-19T17:12:37.000Z",
+    "source": "The Amateur"
+  },
+  {
+    "title": "Control and complexity: tension in systems design",
+    "url": "https://ferd.ca/control-and-complexity-tension-in-systems-design.html",
+    "date": "2026-08-10T21:00:00.000Z",
+    "source": "ferd.ca"
+  },
+  {
+    "title": "Summaries and impressions of papers and talks,",
+    "url": "https://okmij.org/ftp/Computation/Impressions/index.html",
+    "date": "2026-08-06T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "Principia Mathematica",
+    "url": "https://okmij.org/ftp/Computation/Impressions/PrincipiaMathematica.html",
+    "date": "2026-08-06T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "Clastic:",
+    "url": "https://okmij.org/ftp/Computation/Impressions/Clastic.html",
+    "date": "2026-08-06T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "J. Strother Moore:",
+    "url": "https://okmij.org/ftp/Computation/Impressions/ACL2.html",
+    "date": "2026-08-06T00:01:00.000Z",
+    "source": "Oleg Kiselyov's blog"
+  },
+  {
+    "title": "On building scalable control planes",
+    "url": "https://www.allthingsdistributed.com/2026/08/on-building-scalable-control-planes.html?utm_campaign=inbound&utm_source=rss",
+    "date": "2026-08-04T14:00:00.000Z",
+    "source": "All Things Distributed (Werner Vogels' blog)"
+  },
+  {
+    "title": "Lorenz and Little: How Much Does Your Tail Cost?",
+    "url": "http://brooker.co.za/blog/2026/07/29/lorenz-and-little.html",
+    "date": "2026-07-29T00:00:00.000Z",
+    "source": "Marc Brooker's blog"
+  },
+  {
+    "title": "Cultural Consumption Report ",
+    "url": "https://cecilycarver.substack.com/p/cultural-consumption-report",
+    "date": "2026-07-27T03:44:22.000Z",
+    "source": "The Amateur"
+  },
+  {
     "title": "Aurora DSQL: Scalable, Multi-Region OLTP",
     "url": "http://brooker.co.za/blog/2026/07/19/dsql-paper.html",
     "date": "2026-07-19T00:00:00.000Z",
@@ -18,12 +228,6 @@
     "source": "Yao Yue's site"
   },
   {
-    "title": "Modular Explicits:",
-    "url": "https://okmij.org/ftp/ML/higher-kind-poly.html#mod-exp",
-    "date": "2026-07-03T00:01:00.000Z",
-    "source": "Oleg Kiselyov's blog"
-  },
-  {
     "title": "A return to two-pizza culture",
     "url": "https://www.allthingsdistributed.com/2026/06/return-to-two-pizza-culture.html?utm_campaign=inbound&utm_source=rss",
     "date": "2026-06-30T14:00:00.000Z",
@@ -32,211 +236,7 @@
   {
     "title": "Prism: An Impure Functional Language With Typed Effects",
     "url": "https://www.stephendiehl.com/posts/prism/",
-    "date": "2026-06-20T01:00:00.000Z",
+    "date": "2026-06-20T08:00:00.000Z",
     "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "Meet Alice. Alice is impatient.",
-    "url": "http://brooker.co.za/blog/2026/06/19/waiting.html",
-    "date": "2026-06-19T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "Is this blog written by AI?",
-    "url": "http://brooker.co.za/blog/2026/06/18/my-blog-and-ai.html",
-    "date": "2026-06-18T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "Slow down and sit with it",
-    "url": "https://yaoyue.org/blog/2026-slowdown/",
-    "date": "2026-06-17T00:00:00.000Z",
-    "source": "Yao Yue's site"
-  },
-  {
-    "title": "Generators: the API for traversal, iteration and non-determinism:",
-    "url": "https://okmij.org/ftp/Computation/generators.html",
-    "date": "2026-06-08T00:01:00.000Z",
-    "source": "Oleg Kiselyov's blog"
-  },
-  {
-    "title": "Guidelines for Respectful Use of AI",
-    "url": "https://www.elidedbranches.com/2026/05/guidelines-for-respectful-use-of-ai.html",
-    "date": "2026-05-31T16:53:48.164Z",
-    "source": "Elided branches (Camille Fournier's blog)"
-  },
-  {
-    "title": "AI-induced layoff is (still) a leadership failure",
-    "url": "https://yaoyue.org/blog/2026-layoff/",
-    "date": "2026-05-30T00:00:00.000Z",
-    "source": "Yao Yue's site"
-  },
-  {
-    "title": "Crypto in 2026: Oh, This is the Bad Place",
-    "url": "https://www.stephendiehl.com/posts/bad_place_2026/",
-    "date": "2026-05-25T01:00:00.000Z",
-    "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "Being oncall taught me everything",
-    "url": "https://yaoyue.org/blog/2026-oncall/",
-    "date": "2026-05-22T00:00:00.000Z",
-    "source": "Yao Yue's site"
-  },
-  {
-    "title": "Book Review: On the Calculation of Volume",
-    "url": "https://www.stephendiehl.com/posts/calculation_of_volume/",
-    "date": "2026-05-20T01:00:00.000Z",
-    "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "Agentic software development hypothesis",
-    "url": "http://brooker.co.za/blog/2026/05/20/hypothesis.html",
-    "date": "2026-05-20T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "What's Easy Now? What's Hard Now?",
-    "url": "http://brooker.co.za/blog/2026/05/18/whats-easy-whats-hard.html",
-    "date": "2026-05-18T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "The highbrow rom-com",
-    "url": "https://cecilycarver.substack.com/p/the-highbrow-rom-com",
-    "date": "2026-05-11T04:46:03.000Z",
-    "source": "The Amateur"
-  },
-  {
-    "title": "A Few Good Ideas in Programming Languages",
-    "url": "https://prydt.xyz/blog/a-few-good-ideas-in-pl/",
-    "date": "2026-05-10T00:00:00.000Z",
-    "source": "Pranoy Dutta's blog"
-  },
-  {
-    "title": "Bibliographic `web service' in VAX/VMS times: or shell scripting done right.",
-    "url": "https://okmij.org/ftp/Babel/Babel.html#vax-scripting",
-    "date": "2026-05-05T00:01:00.000Z",
-    "source": "Oleg Kiselyov's blog"
-  },
-  {
-    "title": "It's time to be right.",
-    "url": "http://brooker.co.za/blog/2026/04/30/be-right.html",
-    "date": "2026-04-30T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "The invisible engineering behind Lambda’s network",
-    "url": "https://www.allthingsdistributed.com/2026/04/the-invisible-engineering-behind-lambdas-network.html?utm_campaign=inbound&utm_source=rss",
-    "date": "2026-04-22T14:00:00.000Z",
-    "source": "All Things Distributed (Werner Vogels' blog)"
-  },
-  {
-    "title": "A Field Guide to Bugs",
-    "url": "https://www.stephendiehl.com/posts/field_guide_to_bugs/",
-    "date": "2026-04-19T01:00:00.000Z",
-    "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "Post-Mythos Blue Teams",
-    "url": "https://graham.posthaven.com/post-mythos-blue-teams",
-    "date": "2026-04-18T14:23:10.000Z",
-    "source": "graham's blog"
-  },
-  {
-    "title": "AI Fear and Uncertainty",
-    "url": "https://prydt.xyz/blog/ai-fear-and-uncertainty/",
-    "date": "2026-04-12T00:00:00.000Z",
-    "source": "Pranoy Dutta's blog"
-  },
-  {
-    "title": "Spec Driven Development isn't Waterfall",
-    "url": "http://brooker.co.za/blog/2026/04/09/waterfall-vs-spec.html",
-    "date": "2026-04-09T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "S3 Files and the changing face of S3",
-    "url": "https://www.allthingsdistributed.com/2026/04/s3-files-and-the-changing-face-of-s3.html?utm_campaign=inbound&utm_source=rss",
-    "date": "2026-04-07T14:00:00.000Z",
-    "source": "All Things Distributed (Werner Vogels' blog)"
-  },
-  {
-    "title": "Matrix-matrix multiplication, from less conventional points of view:",
-    "url": "https://okmij.org/ftp/Algorithms/matmul.html",
-    "date": "2026-04-07T00:01:00.000Z",
-    "source": "Oleg Kiselyov's blog"
-  },
-  {
-    "title": "Book Review: What We Can Know",
-    "url": "https://www.stephendiehl.com/posts/what_we_can_know/",
-    "date": "2026-04-02T01:00:00.000Z",
-    "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "How to go to the opera",
-    "url": "https://cecilycarver.substack.com/p/how-to-go-to-the-opera",
-    "date": "2026-03-29T20:58:47.000Z",
-    "source": "The Amateur"
-  },
-  {
-    "title": "What about juniors?",
-    "url": "http://brooker.co.za/blog/2026/03/25/ic-junior.html",
-    "date": "2026-03-25T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "From error-handling to structured concurrency",
-    "url": "https://blog.nelhage.com/post/concurrent-error-handling/",
-    "date": "2026-03-23T15:30:00.000Z",
-    "source": "Made of Bugs (Nelson Elhage's blog)"
-  },
-  {
-    "title": "Book Review: There Is No Antimemetics Division",
-    "url": "https://www.stephendiehl.com/posts/no_antimimetics/",
-    "date": "2026-03-22T00:00:00.000Z",
-    "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "My heuristics are wrong. What now?",
-    "url": "http://brooker.co.za/blog/2026/03/20/ic-leadership.html",
-    "date": "2026-03-20T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "Music To Build Agents By",
-    "url": "http://brooker.co.za/blog/2026/03/18/apprentice.html",
-    "date": "2026-03-18T00:00:00.000Z",
-    "source": "Marc Brooker's blog"
-  },
-  {
-    "title": "LLM time",
-    "url": "https://graydon2.dreamwidth.org/322732.html",
-    "date": "2026-03-14T20:59:55.000Z",
-    "source": "Graydon's blog"
-  },
-  {
-    "title": "Chatting about Napoleon with Solomon & Smith",
-    "url": "https://cecilycarver.substack.com/p/chatting-about-napoleon-with-solomon",
-    "date": "2026-03-13T20:46:39.000Z",
-    "source": "The Amateur"
-  },
-  {
-    "title": "On Tony Hoare",
-    "url": "https://prydt.xyz/blog/tony-hoare/",
-    "date": "2026-03-12T00:00:00.000Z",
-    "source": "Pranoy Dutta's blog"
-  },
-  {
-    "title": "Book Review: Piranesi",
-    "url": "https://www.stephendiehl.com/posts/piranesi/",
-    "date": "2026-03-09T00:00:00.000Z",
-    "source": "Stephen Diehl's blog"
-  },
-  {
-    "title": "Configuration Languages Should be Strongly Typed",
-    "url": "https://prydt.xyz/blog/config-languages-strong-typing/",
-    "date": "2026-03-05T00:00:00.000Z",
-    "source": "Pranoy Dutta's blog"
   }
 ]

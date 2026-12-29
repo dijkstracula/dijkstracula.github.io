@@ -185,7 +185,8 @@ end
 ```
 
 Before proceeding, you should try your hand at filling in one or two inference
-rules.  `Turn` (with the explicit `T == T'` antecedent) is a pretty simple one.
+rules.  `Turn` (without the explicit `T == T'` antecedent, which we get from 
+mixing in the LawfulBEq typeclass) is a pretty simple one.
 
 ## What's true about any of this, anyway?
 
@@ -459,9 +460,8 @@ mutual
       ((x, T) :: Γ) ⊢ t ⇐ W →
       Γ ⊢ [p| λ $(x) => $(t)] ⇐ [pt| $(T) → $(W)]
     | Turn :
-      Γ ⊢ t ⇒ T' →
-      T = T' →
-      Γ ⊢ t ⇐ T
+      Γ ⊢ e ⇒ T →
+      Γ ⊢ e ⇐ T
 
   inductive Synths : Context → Expr → Typ → Prop where
     | Var :
@@ -543,6 +543,10 @@ mutual
     | _ => .error s!"Can't synth {e.pp} in context {Γ}"
 end
 ```
+
+(Note that I actually chose to write `turn` as a separate helper function. This
+means that we should expect to need a theorem that states something about its
+correctness, too.)
 
 We can even go further here: `exprFn`, our imaginary recursive call, could
 technically be a call to `typeCheck` or `typeSynth`.  And the inference rules
@@ -629,12 +633,15 @@ end
 
 # It's almost time to prove!
 
-OK! Next time, we're going to prove that `typeCheck` and `typeSynth` is correct
-according to our inference rules:
+OK! Next time, we're going to prove that our three functions, `turn`,
+`typeCheck` and `typeSynth`, are correct according to our inference rules:
 
 ```lean4
 theorem typeCheck_correct :
   typeCheck Γ e T = .ok () ↔ Checks Γ e T := by sorry
+
+theorem turn_correct :
+  typeSynth Γ e = .ok T ↔ turn Γ e T = .ok ()
 
 theorem typeSynth_correct :
   typeSynth Γ e = .ok T ↔ Synths Γ e T := by sorry
