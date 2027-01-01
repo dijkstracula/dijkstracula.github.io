@@ -6,12 +6,11 @@ tags: [post, lean, laci]
 series: Notes on `Logic and Computation Interwined` in Lean
 series_title: "Verifying LACI's verifiers"
 inlineCodeLang: lean4
-draft: true
 ---
 
-Welcome back! Last time we implemented part of Chapter 2 of Logic and
-Computation Intertwined, but in Lean.  What we built can be checked out on
-Github
+Welcome back and happy new year! Last time we implemented part of Chapter 2 of
+Logic and Computation Intertwined, but in Lean.  What we built can be checked
+out on Github
 [here](https://github.com/dijkstracula/proust-lean/tree/70ca0e7765ef4a9260e8df25b3054295dfe97c82).
 
 We got as far as formalizing the inference rules for the [simply-typed lambda
