@@ -5,6 +5,8 @@ layout: home.njk
 I'm a software engineer at [Turbopuffer](https://www.turbopuffer.com/), making
 your full-text and vector search fast and cheap. I've [previously](/resume)
 scaled low-level systems and infrastructure at some companies you've heard of.
+My technical interests centre around trying to make systems software as correct
+as humanly- and machinedly-possible.
 
 You can watch my talks about:
 [fancy type systems](https://www.youtube.com/watch?v=C5PuBeiWaSA), 
